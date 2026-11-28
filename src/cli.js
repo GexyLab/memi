@@ -25,10 +25,11 @@ function parse(argv) {
 const HELP = () => `amem ${VERSION} — Memi, Agentic Memory (data: ${HOME}; config: ${config().file || 'defaults'})
   learn "<condition → action>" --why "<reason>" --basis user-correction|user-stated|own-error|observation
         [--scope person|env|project|agent] [--kind rule|fact|pointer|open] [--kw a,b] [--cmd <regex>]...
-        [--path <glob>]... [--tool Bash] [--supersedes <id>] [--always] [--expires <iso>] [--force]
+        [--path <glob>]... [--tool Bash] [--supersedes <id>] [--always] [--exact] [--expires <iso>] [--force]
+        --exact: fire only on its kw/cmd/path/tool triggers, not on words shared with the rule text
   ok <id> [--user] ["reason"]        rule proved right (--user: the user said so)
   no <id> "reason" [--user]          rule wrong or stale
-  edit <id> [--text ..] [--why ..] [--kw ..] [--cmd ..] [--path ..]    retire <id>
+  edit <id> [--text ..] [--why ..] [--kw ..] [--cmd ..] [--path ..] [--exact[=false]] [--scope .. [--project <key>]]    retire <id>
   recall "<request>" [--command ..] [--path ..] [--cwd ..]           what would be injected
   record <correction|approval|observation|summary> "<text>"
   digest [--all] [--json]            raw events to consolidate;  digest done <ids…|all>
@@ -50,7 +51,7 @@ export async function main(argv) {
   switch (cmd) {
     case 'learn': {
       const r = apiLearn({ text: a1, why: f.why, basis: f.basis || 'observation', scope: f.scope, kind: f.kind, kw: f.kw, cmd: f.cmd, path: f.path, tool: f.tool,
-        always: !!f.always, supersedes: f.supersedes, expires: f.expires, force: !!f.force, cwd, project: f.project, links: f.see ? { see: f.see } : undefined }, who);
+        always: !!f.always, exact: !!f.exact, supersedes: f.supersedes, expires: f.expires, force: !!f.force, cwd, project: f.project, links: f.see ? { see: f.see } : undefined }, who);
       return print(r.merged ? `merged into existing [${r.id}] (counted as confirmation): ${r.line}` : `learned ${r.line} (trust ${r.trust})`);
     }
     case 'ok': case 'no': {
@@ -61,10 +62,11 @@ export async function main(argv) {
       const patch = {};
       for (const k of ['text', 'why', 'kind', 'scope', 'expires']) if (f[k] !== undefined) patch[k] = f[k];
       const tr = {}; for (const k of ['kw', 'cmd', 'path', 'tool']) if (f[k]) tr[k] = f[k];
+      if (f.exact !== undefined) tr.exact = f.exact !== 'false'; // --exact on, --exact=false off
       if (Object.keys(tr).length) patch.triggers = tr;
       if (f.see) for (const d of f.see) link(a1, d, 'see');
-      const n = apiEdit({ id: a1, ...patch });
-      return print(`[${n.id}] ${n.text}`);
+      const n = apiEdit({ id: a1, ...patch, cwd, project: f.project }, who);
+      return print(`[${n.id}] ${n.scope}${n.scope_key ? ':' + n.scope_key : ''} ${n.text}`);
     }
     case 'retire': apiEdit({ id: a1, status: 'retired' }); return print(`[${a1}] retired`);
     case 'recall': {

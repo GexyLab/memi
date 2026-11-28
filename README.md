@@ -50,7 +50,7 @@ Each **node** has:
 |---|---|---|
 | `kind` | `core`, `rule`, `fact`, `pointer`, `open` | `core` is always in context; `open` is an open question; `pointer` says where to look |
 | `scope` | `person`, `env`, `project`, `agent` | about you · about the OS/tools (e.g. only on `win32`) · one repository (from its git remote) · one model family's own quirks |
-| `triggers` | `always`, `kw[]`, `cmd[]`, `path[]`, `tool[]` | when the node is relevant: words, shell-command regexes, file globs, tool names |
+| `triggers` | `always`, `kw[]`, `cmd[]`, `path[]`, `tool[]`, `exact` | when the node is relevant: words, shell-command regexes, file globs, tool names; `exact` fires it only on these, never on words it shares with the request |
 | `basis` | `user-correction`, `user-stated`, `imported`, `own-error`, `observation` | where it comes from; sets the starting trust (0.9 · 0.9 · 0.85 · 0.7 · 0.5) |
 | provenance | `source_agent`, `source_family`, `confirmed_by` | who learned it, who confirmed it |
 | counters | `fired`, `confirmed`, `contradicted` | how often it was shown, proved right, proved wrong |
@@ -71,7 +71,8 @@ this model family) and scores them:
 `score = match × trust × usefulness × freshness`
 
 - **match**: keyword in the request (0.8), shell-command regex (1.0), file glob (0.9), tool name (0.7), word
-  overlap with the rule text (up to 0.5).
+  overlap with the rule text (up to 0.5, skipped for `exact` rules: use it for command phrases such as
+  "release studio" whose rule text is full of common words).
 - **trust**: 0-1, lowered to at most 0.35 for another AI's unconfirmed rules.
 - **usefulness**: `(1 + confirmed) / (1 + confirmed + 2 × contradicted)`.
 - **freshness**: 1, then 0.85 after 120 days and 0.6 after a year without confirmation.
@@ -348,9 +349,9 @@ instructions. It has no triggers, so it is the weakest option: refresh it now an
 
 | Command | Does |
 |---|---|
-| `amem learn "<condition → action>" --why "<reason>" --basis user-correction` | store a rule; options `--scope person\|env\|project\|agent`, `--kind rule\|fact\|pointer\|open`, `--kw a,b`, `--cmd <regex>`, `--path <glob>`, `--tool Bash`, `--always`, `--supersedes <id>`, `--see <id>`, `--expires <iso date>`, `--force` |
+| `amem learn "<condition → action>" --why "<reason>" --basis user-correction` | store a rule; options `--scope person\|env\|project\|agent`, `--kind rule\|fact\|pointer\|open`, `--kw a,b`, `--cmd <regex>`, `--path <glob>`, `--tool Bash`, `--always`, `--exact` (triggers only, no word overlap), `--supersedes <id>`, `--see <id>`, `--expires <iso date>`, `--force` |
 | `amem ok <id> [--user] ["reason"]` · `amem no <id> "reason" [--user]` | confirm / contradict (`--user`: you said so) |
-| `amem edit <id> [--text …] [--why …] [--kw …] [--cmd …] [--path …]` · `amem retire <id>` | change / retire a rule |
+| `amem edit <id> [--text …] [--why …] [--kw …] [--cmd …] [--path …] [--exact[=false]] [--scope … [--project <key>]]` · `amem retire <id>` | change / retire a rule (a new `--scope project` takes the current repo or `--project`) |
 | `amem recall "<request>" [--command …] [--path …] [--cwd …] [--json]` | what would be injected now (dry run) |
 | `amem record correction\|approval\|observation\|summary "<text>"` | add a diary event |
 | `amem digest [--all] [--json]` · `amem digest done <ids…\|all>` | events waiting for consolidation / mark them done |

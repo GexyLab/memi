@@ -22,6 +22,7 @@ const TOOLS = [
     inputSchema: S({ text: str('terse rule: "condition -> action" (max 600 chars, English preferred)'), why: str('the reason, short'), basis: { type: 'string', enum: ['user-correction', 'user-stated', 'own-error', 'observation'] },
       scope: { type: 'string', enum: ['person', 'env', 'project', 'agent'], description: 'person: about the user; env: OS/tools; project: one repo; agent: your own model quirks' },
       kind: { type: 'string', enum: ['rule', 'fact', 'pointer', 'open'] }, kw: arr('words in a request that make it relevant'), cmd: arr('regexes on shell commands'), path: arr('globs of files'),
+      exact: { type: 'boolean', description: 'true: fire only on kw/cmd/path triggers, never on words shared with the text (for command words like "release studio")' },
       cwd: str('working directory'), project: str('project key'), supersedes: arr('ids this replaces') }, ['text', 'basis']),
     run: (a, who) => apiLearn(a, who) },
   { name: 'memory_feedback', description: 'Confirm or contradict a recalled rule by id.',

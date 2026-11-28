@@ -50,7 +50,7 @@ Ogni **nodo** ha:
 |---|---|---|
 | `kind` | `core`, `rule`, `fact`, `pointer`, `open` | `core` è sempre nel contesto; `open` è una domanda aperta; `pointer` indica dove cercare |
 | `scope` | `person`, `env`, `project`, `agent` | su di te · sul sistema operativo/gli strumenti (es. solo su `win32`) · un singolo repository (dal suo remote git) · le peculiarità di una famiglia di modelli |
-| `triggers` | `always`, `kw[]`, `cmd[]`, `path[]`, `tool[]` | quando il nodo è rilevante: parole, regex di comandi di shell, glob di file, nomi di strumenti |
+| `triggers` | `always`, `kw[]`, `cmd[]`, `path[]`, `tool[]`, `exact` | quando il nodo è rilevante: parole, regex di comandi di shell, glob di file, nomi di strumenti; `exact` lo fa scattare solo su questi, mai sulle parole che ha in comune con la richiesta |
 | `basis` | `user-correction`, `user-stated`, `imported`, `own-error`, `observation` | da dove viene; stabilisce l'affidabilità iniziale (0.9 · 0.9 · 0.85 · 0.7 · 0.5) |
 | provenienza | `source_agent`, `source_family`, `confirmed_by` | chi l'ha imparata, chi l'ha confermata |
 | contatori | `fired`, `confirmed`, `contradicted` | quante volte è stata mostrata, quante volte si è rivelata giusta, quante sbagliata |
@@ -71,7 +71,8 @@ questa famiglia di modelli) e ne calcola il punteggio:
 `score = match × trust × usefulness × freshness`
 
 - **match**: parola chiave nella richiesta (0.8), regex di comando di shell (1.0), glob di file (0.9), nome di strumento (0.7), sovrapposizione
-  di parole con il testo della regola (fino a 0.5).
+  di parole con il testo della regola (fino a 0.5, saltata per le regole `exact`: usala per frasi di comando come
+  "release studio", il cui testo è pieno di parole comuni).
 - **trust**: 0-1, ridotto a un massimo di 0.35 per le regole non confermate di un'altra IA.
 - **usefulness**: `(1 + confirmed) / (1 + confirmed + 2 × contradicted)`.
 - **freshness**: 1, poi 0.85 dopo 120 giorni e 0.6 dopo un anno senza conferme.
@@ -348,9 +349,9 @@ personalizzate. Non ha trigger, quindi è l'opzione più debole: aggiornala ogni
 
 | Comando | Cosa fa |
 |---|---|
-| `amem learn "<condition → action>" --why "<reason>" --basis user-correction` | memorizza una regola; opzioni `--scope person\|env\|project\|agent`, `--kind rule\|fact\|pointer\|open`, `--kw a,b`, `--cmd <regex>`, `--path <glob>`, `--tool Bash`, `--always`, `--supersedes <id>`, `--see <id>`, `--expires <iso date>`, `--force` |
+| `amem learn "<condition → action>" --why "<reason>" --basis user-correction` | memorizza una regola; opzioni `--scope person\|env\|project\|agent`, `--kind rule\|fact\|pointer\|open`, `--kw a,b`, `--cmd <regex>`, `--path <glob>`, `--tool Bash`, `--always`, `--exact` (solo trigger, nessuna sovrapposizione di parole), `--supersedes <id>`, `--see <id>`, `--expires <iso date>`, `--force` |
 | `amem ok <id> [--user] ["reason"]` · `amem no <id> "reason" [--user]` | conferma / contraddici (`--user`: l'hai detto tu) |
-| `amem edit <id> [--text …] [--why …] [--kw …] [--cmd …] [--path …]` · `amem retire <id>` | modifica / ritira una regola |
+| `amem edit <id> [--text …] [--why …] [--kw …] [--cmd …] [--path …] [--exact[=false]] [--scope … [--project <key>]]` · `amem retire <id>` | modifica / ritira una regola (un nuovo `--scope project` prende il repo corrente o `--project`) |
 | `amem recall "<request>" [--command …] [--path …] [--cwd …] [--json]` | cosa verrebbe iniettato adesso (prova a vuoto) |
 | `amem record correction\|approval\|observation\|summary "<text>"` | aggiunge un evento al diario |
 | `amem digest [--all] [--json]` · `amem digest done <ids…\|all>` | eventi in attesa di consolidamento / contrassegnarli come completati |

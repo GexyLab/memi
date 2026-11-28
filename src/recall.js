@@ -55,7 +55,8 @@ function match(n, ctx) {
   let m = 0;
   const text = norm(ctx.prompt || ctx.query || '');
   if (text && t.kw) for (const k of t.kw) if (text.includes(norm(k))) m = Math.max(m, 0.8);
-  if (text) m = Math.max(m, 0.5 * lexical(n, ctx.qStems));
+  // Word overlap with the rule text, unless the rule asked to fire on its own triggers only.
+  if (text && !t.exact) m = Math.max(m, 0.5 * lexical(n, ctx.qStems));
   if (ev === 'tool' || ctx.command || ctx.paths?.length) {
     // Regexes see each sub-command (so ^git works after "cd x &&"); keywords ignore quoted text
     // and heredoc bodies (a commit message must not trigger rules).

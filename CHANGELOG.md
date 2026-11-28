@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- `exact` trigger option (`amem learn/edit --exact`, MCP `memory_learn.exact`): the rule fires only on its
+  own kw/cmd/path/tool triggers, never on words it shares with the request.
+- `amem edit --scope <scope> [--project <key>]` gives the new scope its key the way `learn` does (current
+  repo or `--project`, OS, model family), so a node never ends up in a project scope without a project.
+
 ## 0.2.0 - 2026-11-28
 
 - Windows installer (`Memi-Setup-0.2.0.exe`): bundles Node.js 24 LTS, runs Memi as the Windows

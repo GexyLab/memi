@@ -29,17 +29,23 @@ export function apiRecall(input, who) {
   return { text, project: ctx.project, items: items.map((i) => ({ id: i.n.id, kind: i.n.kind, score: +i.score.toFixed(3), foreign: i.foreign, line: i.line })) };
 }
 
+// The key a scope needs: project → repo key, env → OS, agent → model family, person → none.
+function scopeKey(scope, input, who) {
+  if (input.scope_key !== undefined) return input.scope_key;
+  if (scope === 'project') {
+    const key = input.project || projectKey(input.cwd || process.cwd());
+    if (!key) throw new Error('scope project: no project found (pass project or run inside a git repo)');
+    return key;
+  }
+  if (scope === 'env') return input.os || currentOs();
+  if (scope === 'agent') return who.family;
+  return null;
+}
+
 export function apiLearn(input, who) {
   const scope = input.scope || 'person';
-  let scope_key = input.scope_key;
-  if (scope_key === undefined) {
-    if (scope === 'project') scope_key = input.project || projectKey(input.cwd || process.cwd());
-    else if (scope === 'env') scope_key = input.os || currentOs();
-    else if (scope === 'agent') scope_key = who.family;
-    else scope_key = null;
-    if (scope === 'project' && !scope_key) throw new Error('scope project: no project found (pass project or run inside a git repo)');
-  }
-  const r = learn({ ...input, scope, scope_key, triggers: input.triggers || { kw: input.kw, cmd: input.cmd, path: input.path, tool: input.tool, always: input.always } }, who);
+  const scope_key = scopeKey(scope, input, who);
+  const r = learn({ ...input, scope, scope_key, triggers: input.triggers || { kw: input.kw, cmd: input.cmd, path: input.path, tool: input.tool, always: input.always, exact: input.exact } }, who);
   return { id: r.id, merged: r.merged, line: `[${r.node.id}] ${r.node.text}`, trust: r.node.trust };
 }
 
@@ -59,7 +65,12 @@ export function apiDigest({ all, limit } = {}) {
 
 export const apiDigestDone = ({ ids }) => (markDigested(ids === 'all' ? 'all' : [].concat(ids)), { ok: true });
 export const apiShow = ({ id }) => getNode(id);
-export const apiEdit = ({ id, ...patch }) => edit(id, patch);
+// A new scope gets its key the same way learn does (cwd/project, OS, family), so a node never ends up
+// in a project scope without a project: such a node would match nowhere.
+export function apiEdit({ id, cwd, project, os, ...patch }, who) {
+  if (patch.scope) patch.scope_key = scopeKey(patch.scope, { scope_key: patch.scope_key, cwd, project, os }, who);
+  return edit(id, patch);
+}
 
 export function apiList({ kind, scope, project, status = 'active', from } = {}) {
   const rows = open().prepare('SELECT id, kind, scope, scope_key, source_family, basis, trust, fired, confirmed, contradicted, status, text FROM nodes ORDER BY kind, scope, created').all();

@@ -89,6 +89,7 @@ export function learn(input, who) {
 export function cleanTriggers(t) {
   const out = {};
   if (t.always) out.always = true;
+  if (t.exact === true || t.exact === 'true') out.exact = true; // fire on these triggers only, no word overlap
   for (const k of ['kw', 'cmd', 'path', 'tool']) {
     const v = [].concat(t[k] || []).flatMap((x) => String(x).split(k === 'kw' || k === 'tool' ? ',' : '\n'))
       .map((x) => x.trim()).filter(Boolean);

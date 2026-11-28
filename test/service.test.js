@@ -13,7 +13,7 @@ process.env.AMEM_HOME = HOME;
 process.env.MEMI_CONFIG = path.join(HOME, 'config.json');
 fs.writeFileSync(process.env.MEMI_CONFIG, JSON.stringify({ _note: 'test', server: { allowedHosts: ['memi.test'] } }));
 const ROOT = path.resolve(import.meta.dirname, '..');
-const { apiLearn, apiRecall, apiFeedback } = await import('../src/api.js');
+const { apiLearn, apiRecall, apiFeedback, apiEdit } = await import('../src/api.js');
 const { addAgent } = await import('../src/store.js');
 const { startServer } = await import('../src/server.js');
 
@@ -145,4 +145,24 @@ test('config: allowedHosts are accepted by the server, CLI reports the config', 
   const cli = (...a) => execFileSync(process.execPath, ['--no-warnings', path.join(ROOT, 'bin/amem.js'), ...a], { env: { ...process.env } }).toString();
   assert.match(cli('config', 'check'), /config ok: .*config\.json/);
   assert.deepEqual(JSON.parse(cli('config')).server.allowedHosts, ['memi.test']);
+});
+
+test('edit: a new scope gets its key, a project scope never ends up without a project', () => {
+  const r = apiLearn({ text: 'Packaging the desktop studio needs the release script', basis: 'user-stated', kw: ['packaging'] }, claude);
+  const moved = apiEdit({ id: r.id, scope: 'project', project: 'example.com/acme/studio' }, claude);
+  assert.equal(moved.scope_key, 'example.com/acme/studio');
+  const ask = (project) => apiRecall({ event: 'prompt', prompt: 'packaging time', project, dryRun: true }, claude).text;
+  assert.match(ask('example.com/acme/studio'), new RegExp(r.id));
+  assert.doesNotMatch(ask('example.com/acme/other'), new RegExp(r.id));
+  assert.throws(() => apiEdit({ id: r.id, scope: 'project', cwd: HOME }, claude), /no project found/);
+  assert.equal(apiEdit({ id: r.id, scope: 'person' }, claude).scope_key, null);
+});
+
+test('exact rules fire on their triggers only, not on words shared with the text', () => {
+  const r = apiLearn({ text: 'User says "ship console" -> build the console package exe and report it', basis: 'user-stated', kw: ['ship console'], exact: true, force: true }, claude);
+  const ask = (prompt) => apiRecall({ event: 'prompt', prompt, dryRun: true }, claude).text;
+  assert.match(ask('ok, ship console now'), new RegExp(r.id));
+  assert.doesNotMatch(ask('build the console package exe'), new RegExp(r.id));
+  apiEdit({ id: r.id, triggers: { exact: false } }, claude);
+  assert.match(ask('build the console package exe'), new RegExp(r.id));
 });

@@ -34,6 +34,24 @@ export function globToRegex(glob) {
 
 export const normPath = (p) => norm(p).replace(/\\/g, '/');
 
+// Shell command → sub-commands without heredoc bodies; `bare` also blanks quoted strings.
+export function commandParts(cmd) {
+  const s = String(cmd || '').replace(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n\s*\2\s*(?=\n|$)/g, ' ');
+  const parts = s.split(/&&|\|\||;|\||\n/).map((x) => x.trim()).filter(Boolean);
+  const bare = parts.map((p) => p.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, '""'));
+  return { parts, bare };
+}
+
+// Leading `cd <dir>` of a command: the directory the command really works in.
+export function leadingCd(cmd, cwd) {
+  const first = commandParts(cmd).parts[0] || '';
+  const m = /^(?:cd|Set-Location|pushd)\s+(?:-\w+\s+)?("([^"]+)"|'([^']+)'|(\S+))/i.exec(first);
+  if (!m) return null;
+  let d = m[2] || m[3] || m[4];
+  d = d.replace(/^\/([a-z])\//i, (_, l) => `${l.toUpperCase()}:/`).replace(/^~(?=\/|$)/, process.env.USERPROFILE || process.env.HOME || '~');
+  return /^([a-z]:[\\/]|\/)/i.test(d) ? d : cwd ? `${cwd.replace(/[\\/]$/, '')}/${d}` : d;
+}
+
 const SECRETS = [
   /sk-[A-Za-z0-9_-]{20,}/, /sk-ant-[A-Za-z0-9_-]{20,}/, /gh[pousr]_[A-Za-z0-9]{30,}/, /github_pat_[A-Za-z0-9_]{30,}/,
   /AKIA[0-9A-Z]{16}/, /xox[baprs]-[A-Za-z0-9-]{10,}/, /-----BEGIN [A-Z ]*PRIVATE KEY-----/,

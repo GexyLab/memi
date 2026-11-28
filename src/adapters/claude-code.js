@@ -40,7 +40,12 @@ async function main() {
   } else if (ev === 'PreToolUse') {
     const ti = h.tool_input || {};
     const input = { ...base, event: 'tool', tool: h.tool_name, paths: [] };
-    if (h.tool_name === 'Bash' || h.tool_name === 'PowerShell') input.command = ti.command;
+    if (h.tool_name === 'Bash' || h.tool_name === 'PowerShell') {
+      input.command = ti.command;
+      const { leadingCd } = await import('../text.js');
+      const d = leadingCd(ti.command, h.cwd);
+      if (d && fs.existsSync(d)) input.cwd = d; // "cd other/repo && git commit" → rules of that repo
+    }
     else if (TOOL_PATHS[h.tool_name]) input.paths.push(path.resolve(h.cwd || '.', String(ti[TOOL_PATHS[h.tool_name]] || '')));
     else if (h.tool_name === 'Agent') input.command = `${ti.subagent_type || ''} ${ti.description || ''} ${ti.model || ''}`;
     out(ev, apiRecall(input, who).text);

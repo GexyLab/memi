@@ -1,7 +1,7 @@
 // Recall: pick the few nodes that matter for this moment, score them, format them for a model.
 import { open } from './db.js';
 import { rowToNode } from './store.js';
-import { norm, tokens, stem, globToRegex, normPath } from './text.js';
+import { norm, tokens, stem, globToRegex, normPath, commandParts } from './text.js';
 
 const FAMILY_NAME = { claude: 'Claude', chatgpt: 'ChatGPT', openai: 'ChatGPT', deepseek: 'DeepSeek', gemini: 'Gemini', local: 'a local model', lilos: 'a lilOS agent' };
 export const familyName = (f) => FAMILY_NAME[f] || f;
@@ -58,8 +58,11 @@ function match(n, ctx) {
   if (text && t.kw) for (const k of t.kw) if (text.includes(norm(k))) m = Math.max(m, 0.8);
   if (text) m = Math.max(m, 0.5 * lexical(n, ctx.qStems));
   if (ev === 'tool' || ctx.command || ctx.paths?.length) {
-    if (ctx.command && t.cmd) for (const r of t.cmd) { try { if (new RegExp(r, 'i').test(ctx.command)) m = Math.max(m, 1); } catch {} }
-    if (ctx.command && t.kw) { const c = norm(ctx.command); for (const k of t.kw) if (c.includes(norm(k))) m = Math.max(m, 0.55); }
+    // Regexes see each sub-command (so ^git works after "cd x &&"); keywords ignore quoted text
+    // and heredoc bodies (a commit message must not trigger rules).
+    const cp = ctx.command ? commandParts(ctx.command) : null;
+    if (cp && t.cmd) for (const r of t.cmd) { try { const re = new RegExp(r, 'i'); if (cp.parts.some((p) => re.test(p))) m = Math.max(m, 1); } catch {} }
+    if (cp && t.kw) { const c = norm(cp.bare.join(' ')); for (const k of t.kw) if (c.includes(norm(k))) m = Math.max(m, 0.55); }
     if (ctx.paths?.length && t.path) for (const g of t.path) { const re = globToRegex(g); if (ctx.paths.some((p) => re.test(normPath(p)))) m = Math.max(m, 0.9); }
     if (ctx.tool && t.tool?.some((x) => x.toLowerCase() === ctx.tool.toLowerCase())) m = Math.max(m, t.cmd || t.path ? m : 0.7);
   }

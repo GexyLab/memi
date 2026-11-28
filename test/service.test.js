@@ -56,6 +56,19 @@ test('claude code hook: PreToolUse injects once per window, errors never break',
   assert.equal(execFileSync(process.execPath, [path.join(ROOT, 'src/adapters/claude-code.js')], { input: 'not json' }).toString(), '');
 });
 
+test('commands: sub-commands, quoted text and heredocs, leading cd', async () => {
+  const { commandParts, leadingCd } = await import('../src/text.js');
+  apiLearn({ text: 'Adding a library needs its credit', basis: 'user-stated', kw: ['dipendenz'] }, claude);
+  const cmd = `cd /c/Users/x && git add -A && git commit -q -F - <<'EOF'\nnessuna dipendenza\nEOF\ngit log -1`;
+  assert.deepEqual(commandParts(cmd).parts, ['cd /c/Users/x', 'git add -A', 'git commit -q -F -', 'git log -1']);
+  assert.equal(leadingCd(cmd, 'C:/a'), 'C:/Users/x');
+  assert.equal(leadingCd('cd sub && ls', 'C:/a'), 'C:/a/sub');
+  const r = apiRecall({ event: 'tool', command: cmd, dryRun: true }, claude);
+  assert.match(r.text, /author identity/); // ^git commit matched after "cd … &&"
+  assert.doesNotMatch(r.text, /credit/); // the word was only in the heredoc
+  assert.doesNotMatch(apiRecall({ event: 'tool', command: 'git commit -m "nuova dipendenza"', dryRun: true }, claude).text, /credit/);
+});
+
 function req(port, method, p, { body, headers = {} } = {}) {
   return new Promise((resolve, reject) => {
     const r = http.request({ host: '127.0.0.1', port, method, path: p, headers: { 'content-type': 'application/json', ...headers } }, (res) => {

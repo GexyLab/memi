@@ -1,0 +1,10 @@
+{
+  "name": "agent-memory",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local memory service shared by AI agents: trigger rules in a graph, pushed by hooks/proxy, pulled by MCP/REST/CLI.",
+  "type": "module",
+  "bin": { "amem": "bin/amem.js" },
+  "engines": { "node": ">=22.13" },
+  "scripts": { "test": "node --no-warnings --test test/*.test.js" }
+}

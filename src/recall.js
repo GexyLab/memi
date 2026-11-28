@@ -1,15 +1,14 @@
 // Recall: pick the few nodes that matter for this moment, score them, format them for a model.
 import { open } from './db.js';
+import { config } from './config.js';
 import { rowToNode } from './store.js';
 import { norm, tokens, stem, globToRegex, normPath, commandParts } from './text.js';
 
 const FAMILY_NAME = { claude: 'Claude', chatgpt: 'ChatGPT', openai: 'ChatGPT', deepseek: 'DeepSeek', gemini: 'Gemini', local: 'a local model', lilos: 'a lilOS agent' };
 export const familyName = (f) => FAMILY_NAME[f] || f;
 
-const BUDGET = { session: 3200, subagent: 1200, prompt: 1600, tool: 900, query: 2400, proxy: 2600 };
-const MAX_ITEMS = { session: 30, subagent: 8, prompt: 6, tool: 4, query: 12, proxy: 14 };
-const MIN_SCORE = { prompt: 0.2, tool: 0.3, query: 0.12, proxy: 0.2 };
-const REPEAT_MS = { prompt: 45 * 60e3, tool: 10 * 60e3 };
+const { budget: BUDGET, maxItems: MAX_ITEMS, minScore: MIN_SCORE } = config().recall;
+const REPEAT_MS = Object.fromEntries(Object.entries(config().recall.repeatMinutes).map(([k, m]) => [k, m * 60e3]));
 
 function inScope(n, ctx) {
   switch (n.scope) {

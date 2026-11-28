@@ -1,6 +1,6 @@
 {
   "name": "memi",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "license": "PolyForm-Noncommercial-1.0.0",
   "description": "Memi (Agentic Memory): local memory service shared by AI agents: trigger rules in a graph, pushed by hooks/proxy, pulled by MCP/REST/CLI.",

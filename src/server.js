@@ -1,4 +1,4 @@
-// HTTP service on 127.0.0.1 only: REST (/v1/*), MCP streamable HTTP (/mcp) and the
+// HTTP service (loopback unless the config allows remote): REST (/v1/*), MCP streamable HTTP (/mcp) and the
 // memory proxy for OpenAI-/Anthropic-compatible APIs (/p/<token>/...).
 import http from 'node:http';
 import { agentByToken } from './store.js';
@@ -7,9 +7,11 @@ import { handleRpc } from './mcp.js';
 import { recall, render } from './recall.js';
 import { record } from './store.js';
 import { currentOs } from './context.js';
+import { config } from './config.js';
+import { VERSION } from './version.js';
 
-export const DEFAULT_PORT = Number(process.env.AMEM_PORT || 4777);
-const MAX_BODY = 8 * 1024 * 1024;
+export const DEFAULT_PORT = config().server.port;
+const MAX_BODY = config().server.maxBodyMB * 1024 * 1024;
 
 function readBody(req) {
   return new Promise((resolve, reject) => {
@@ -22,12 +24,11 @@ function readBody(req) {
 
 const send = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
 
-// DNS rebinding / browser protection: only local Host names, never a browser Origin.
-function localOnly(req, port) {
-  const host = String(req.headers.host || '').toLowerCase();
-  if (!new RegExp(`^(127\\.0\\.0\\.1|localhost|\\[::1\\])(:${port})?$`).test(host)) return false;
-  if (req.headers.origin) return false;
-  return true;
+// DNS rebinding / browser protection: only known Host names, never a browser Origin.
+function hostAllowed(names, port) {
+  const esc = (s) => s.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`^(${names.map(esc).join('|')})(:${port})?$`);
+  return (req) => re.test(String(req.headers.host || '').toLowerCase()) && !req.headers.origin;
 }
 
 const bearer = (req) => (/^Bearer\s+(\S+)/i.exec(req.headers.authorization || '') || [])[1];
@@ -64,6 +65,7 @@ function injectAnthropic(body, mem) {
 }
 
 async function proxy(req, res, who, rest, search) {
+  if (!config().proxy.enabled) return send(res, 403, { error: 'proxy disabled in config (proxy.enabled)' });
   if (!who.upstream) return send(res, 400, { error: 'this agent has no upstream; add one with amem agent add … --upstream <url>' });
   let raw = await readBody(req);
   const isChat = req.method === 'POST' && /\/(chat\/completions|messages|api\/chat)$/.test(rest);
@@ -105,12 +107,16 @@ async function proxy(req, res, who, rest, search) {
   res.end();
 }
 
-export function startServer(port = DEFAULT_PORT) {
+export function startServer(port = DEFAULT_PORT, host = config().server.host) {
+  const s = config().server;
+  const names = ['127.0.0.1', 'localhost', '[::1]', ...s.allowedHosts];
+  if (!names.includes(host)) names.push(host.includes(':') && !host.startsWith('[') ? `[${host}]` : host);
+  const allowed = hostAllowed(names, port);
   const server = http.createServer(async (req, res) => {
     try {
-      if (!localOnly(req, port)) return send(res, 403, { error: 'local clients only' });
+      if (!allowed(req)) return send(res, 403, { error: 'host not allowed (server.allowedHosts) or browser origin' });
       const u = new URL(req.url, `http://127.0.0.1:${port}`);
-      if (u.pathname === '/health') return send(res, 200, { ok: true, service: 'memi' });
+      if (u.pathname === '/health') return send(res, 200, { ok: true, service: 'memi', version: VERSION });
 
       const pm = /^\/p\/([^/]+)(\/.*)?$/.exec(u.pathname);
       if (pm) {
@@ -142,6 +148,6 @@ export function startServer(port = DEFAULT_PORT) {
       if (!res.headersSent) send(res, 400, { error: String(e.message || e) }); else res.end();
     }
   });
-  server.listen(port, '127.0.0.1');
+  server.listen(port, host);
   return server;
 }

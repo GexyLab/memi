@@ -9,6 +9,9 @@ import { execFileSync } from 'node:child_process';
 
 const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'amem-test-'));
 process.env.AMEM_HOME = HOME;
+// Own config file, so an installed %ProgramData%\Memi\config.json never leaks into the tests.
+process.env.MEMI_CONFIG = path.join(HOME, 'config.json');
+fs.writeFileSync(process.env.MEMI_CONFIG, JSON.stringify({ _note: 'test', server: { allowedHosts: ['memi.test'] } }));
 const ROOT = path.resolve(import.meta.dirname, '..');
 const { apiLearn, apiRecall, apiFeedback } = await import('../src/api.js');
 const { addAgent } = await import('../src/store.js');
@@ -109,4 +112,37 @@ test('proxy injects memory into OpenAI and Anthropic requests and records the pr
   assert.match(seen.system, /^base\n\nMemi —/);
   const { apiDigest } = await import('../src/api.js');
   assert.ok(apiDigest({}).some((e) => e.agent === 'ollama-test' && e.flag === 'correction'));
+});
+
+test('config: file overrides defaults, env overrides file, errors are listed', async () => {
+  const { loadConfig, DEFAULTS } = await import('../src/config.js');
+  const file = path.join(HOME, 'cfg-a.json');
+  const env = (extra = {}) => ({ MEMI_CONFIG: file, ...extra });
+  fs.writeFileSync(file, '\uFEFF' + JSON.stringify({ dataDir: '%MEMI_T%/data', server: { port: 5001 }, recall: { budget: { tool: 500 } } }));
+  const c = loadConfig(env({ MEMI_T: HOME }));
+  assert.equal(c.server.port, 5001);
+  assert.equal(c.server.host, '127.0.0.1');
+  assert.equal(c.recall.budget.tool, 500);
+  assert.equal(c.recall.budget.session, DEFAULTS.recall.budget.session);
+  assert.equal(c.dataDir, path.resolve(HOME, 'data'));
+  assert.equal(loadConfig(env({ AMEM_PORT: '5002', AMEM_HOME: HOME })).server.port, 5002);
+  fs.writeFileSync(file, JSON.stringify({ server: { port: 'x', hots: 1 }, recall: { budget: { nope: 1 } } }));
+  assert.throws(() => loadConfig(env()), (e) => /server\.port" must be a number/.test(e.message) && /unknown setting "server\.hots"/.test(e.message) && /recall\.budget\.nope/.test(e.message));
+  fs.writeFileSync(file, JSON.stringify({ server: { host: '0.0.0.0' } }));
+  assert.throws(() => loadConfig(env()), /allowRemote/);
+  fs.writeFileSync(file, JSON.stringify({ server: { host: '0.0.0.0', allowRemote: true } }));
+  assert.equal(loadConfig(env()).server.host, '0.0.0.0');
+  fs.writeFileSync(file, '{ not json');
+  assert.throws(() => loadConfig(env()), /not valid JSON/);
+  assert.throws(() => loadConfig({ MEMI_CONFIG: path.join(HOME, 'missing.json') }), /cannot read config/);
+});
+
+test('config: allowedHosts are accepted by the server, CLI reports the config', async () => {
+  const port = 47904; servers.push(startServer(port));
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal((await req(port, 'GET', '/health', { headers: { host: `memi.test:${port}` } })).status, 200);
+  assert.equal((await req(port, 'GET', '/health', { headers: { host: `other.test:${port}` } })).status, 403);
+  const cli = (...a) => execFileSync(process.execPath, ['--no-warnings', path.join(ROOT, 'bin/amem.js'), ...a], { env: { ...process.env } }).toString();
+  assert.match(cli('config', 'check'), /config ok: .*config\.json/);
+  assert.deepEqual(JSON.parse(cli('config')).server.allowedHosts, ['memi.test']);
 });

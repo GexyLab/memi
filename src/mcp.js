@@ -1,5 +1,6 @@
 // MCP (JSON-RPC 2.0) handler, shared by the stdio and the streamable-HTTP transports.
 import { apiRecall, apiLearn, apiFeedback, apiRecord, apiDigest, apiDigestDone } from './api.js';
+import { VERSION } from './version.js';
 
 const INSTRUCTIONS = `Memi (Agentic Memory) is the shared long-term memory of the AI agents that work with this user.
 Use it so you behave like a collaborator with experience:
@@ -41,7 +42,7 @@ export async function handleRpc(msg, who) {
   const fail = (code, message) => (id === undefined ? null : { jsonrpc: '2.0', id, error: { code, message } });
   switch (method) {
     case 'initialize':
-      return reply({ protocolVersion: params?.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'memi', version: '0.1.0' }, instructions: INSTRUCTIONS });
+      return reply({ protocolVersion: params?.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'memi', version: VERSION }, instructions: INSTRUCTIONS });
     case 'notifications/initialized': case 'notifications/cancelled': return null;
     case 'ping': return reply({});
     case 'tools/list': return reply({ tools: TOOLS.map(({ run, ...t }) => t) });

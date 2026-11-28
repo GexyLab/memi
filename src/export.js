@@ -4,6 +4,7 @@ import { open } from './db.js';
 import { rowToNode } from './store.js';
 import { trustFor, familyName } from './recall.js';
 import { currentOs } from './context.js';
+import { config } from './config.js';
 
 export function exportText({ project, family = 'claude' }) {
   const rows = open().prepare("SELECT * FROM nodes WHERE status = 'active'").all().map(rowToNode)
@@ -17,7 +18,7 @@ export function exportText({ project, family = 'claude' }) {
   });
   return `# Memi (Agentic Memory) snapshot (${new Date().toISOString().slice(0, 10)}${project ? `, project ${project}` : ''})
 Shared memory of the AI agents working with this user. Live service: \`amem recall "<task>"\` (shell),
-MCP server "memi", or POST http://127.0.0.1:4777/v1/recall. When the user corrects you or states a
+MCP server "memi", or POST http://127.0.0.1:${config().server.port}/v1/recall. When the user corrects you or states a
 lasting rule: \`amem learn "<condition → action>" --why "<reason>" --basis user-correction\` (set AMEM_FAMILY to your model family).
 
 ${lines.join('\n')}

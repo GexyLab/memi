@@ -1,6 +1,7 @@
 // Graph writes: nodes, edges, feedback, events, agents.
 import crypto from 'node:crypto';
 import { open, now } from './db.js';
+import { config } from './config.js';
 import { tokens, stem, hasSecret, redact, classifyPrompt } from './text.js';
 
 export const BASIS_TRUST = {
@@ -36,7 +37,7 @@ export function findSimilar(text, { scope, scope_key } = {}) {
     const s = similarity(text, r.text);
     if (!best || s > best.score) best = { node: rowToNode(r), score: s };
   }
-  return best && best.score >= 0.75 ? best : null;
+  return best && best.score >= config().learn.mergeSimilarity ? best : null;
 }
 
 // Learn a node. When a near-identical active node exists, the new evidence becomes a
@@ -172,7 +173,7 @@ export function markDigested(ids) {
 
 export function prune() {
   const db = open();
-  const old = new Date(Date.now() - 60 * 864e5).toISOString();
+  const old = new Date(Date.now() - config().diary.retentionDays * 864e5).toISOString();
   db.prepare("DELETE FROM events WHERE ts < ? AND (digested = 1 OR flag IS NULL)").run(old);
   db.prepare('DELETE FROM injected WHERE ts < ?').run(Date.now() - 2 * 864e5);
   db.prepare("UPDATE nodes SET status = 'retired' WHERE status = 'active' AND expires IS NOT NULL AND expires < ?").run(now());

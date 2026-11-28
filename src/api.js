@@ -3,6 +3,7 @@ import { learn, feedback, record, edit, getNode, pendingDigest, markDigested, pr
 import { recall, render, pendingCount } from './recall.js';
 import { projectKey, currentOs } from './context.js';
 import { open } from './db.js';
+import { config } from './config.js';
 
 export function ctxFrom(input, who) {
   return {
@@ -23,7 +24,7 @@ export function apiRecall(input, who) {
   let text = render(items, ctx);
   if (ctx.event === 'session') {
     const p = pendingCount();
-    if (p >= 8) text += `\n- (${p} raw events wait for consolidation: at a natural pause run \`amem digest\` and turn real lessons into rules)`;
+    if (p >= config().diary.digestNotice) text += `\n- (${p} raw events wait for consolidation: at a natural pause run \`amem digest\` and turn real lessons into rules)`;
   }
   return { text, project: ctx.project, items: items.map((i) => ({ id: i.n.id, kind: i.n.kind, score: +i.score.toFixed(3), foreign: i.foreign, line: i.line })) };
 }

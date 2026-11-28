@@ -1,0 +1,23 @@
+<!-- WinSW service definition for Memi. Settings live in %ProgramData%\Memi\config.json:
+     edit that file, then restart the service (Restart-Service memi, as administrator). -->
+<service>
+  <id>memi</id>
+  <name>Memi (Agentic Memory)</name>
+  <description>Local memory service shared by AI agents (REST, MCP, API proxy). Settings: %ProgramData%\Memi\config.json</description>
+  <executable>%BASE%\node\node.exe</executable>
+  <arguments>--no-warnings "%BASE%\app\bin\amem.js" serve</arguments>
+  <env name="MEMI_CONFIG" value="%ProgramData%\Memi\config.json"/>
+  <workingdirectory>%ProgramData%\Memi</workingdirectory>
+  <startmode>Automatic</startmode>
+  <delayedAutoStart/>
+  <stoptimeout>10 sec</stoptimeout>
+  <onfailure action="restart" delay="10 sec"/>
+  <onfailure action="restart" delay="30 sec"/>
+  <onfailure action="restart" delay="120 sec"/>
+  <resetfailure>1 hour</resetfailure>
+  <logpath>%ProgramData%\Memi\logs</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>5</keepFiles>
+  </log>
+</service>

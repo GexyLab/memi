@@ -1,36 +1,422 @@
 # Memi (Agentic Memory)
 
-Local memory service shared by AI agents. Lessons learned working with the user are nodes of a graph
-(SQLite, `~/.agent-memory/memory.db`) with triggers, scope, provenance and trust; adapters push the few
-that matter into a model's context at the right moment, or let the model pull them.
+[Italiano](README.it.md) · [Releases](https://github.com/GexyLab/memi/releases) · [Changelog](CHANGELOG.md)
 
-- Node: `kind` core|rule|fact|pointer|open · `scope` person|env|project|agent · `triggers` {always, kw[], cmd[] regex, path[] glob, tool[]} · `basis` user-correction|user-stated|imported|own-error|observation · `trust` · fired/confirmed/contradicted.
-- Edges: supersedes, see, … Learning a near-duplicate merges into the existing node as a confirmation.
-- Score = match × trust × usefulness × freshness; per-event budget; per-session dedupe.
-- Lessons of another model family are always labelled `from X, another AI` and capped at low trust until that family (or the user, through it) confirms them.
-- Secrets are refused (nodes) or redacted (diary). HTTP binds 127.0.0.1 only, checks Host, refuses browser Origins, needs a per-agent token.
+Memi is a local, long-term memory shared by the AI agents you use on your PC: Claude Code, Claude Desktop,
+Codex, Gemini CLI, DeepSeek, Ollama, LM Studio, your own scripts. When you correct an assistant, state a rule
+("always…", "never…", "from now on…") or a preference, Memi keeps it as a short rule and gives it back to
+**every** assistant at the moment it matters: at the start of a session, when your request is about it, or right
+before a risky action such as `git commit`. Assistants stop repeating the same mistakes, and what one model learns
+the others can use.
 
-## Hooks (push first, pull as fallback)
+Everything stays on your machine: one SQLite file, an HTTP service on `127.0.0.1`, no cloud, no telemetry.
+Written in plain Node.js with no dependencies.
 
-| Client | Hook | Setup |
+**Contents:** [What it does](#what-it-does) · [How it works](#how-it-works) · [Install on Windows](#install-on-windows) ·
+[Configuration](#configuration) · [Connect your AI clients](#connect-your-ai-clients) · [CLI](#cli-reference) ·
+[HTTP API](#http-api) · [Security](#security) · [Development](#development) · [License](#license)
+
+## What it does
+
+- **Remembers lessons, not transcripts.** Each memory is one terse line such as
+  `Before git commit check the author identity — why: commits came out with the wrong email`.
+- **Pushes, does not wait to be asked.** Where the client has hooks (Claude Code) or talks to an API (the proxy),
+  Memi injects the few relevant rules into the model's context by itself. Clients with MCP tools can also pull.
+- **Fires at the right moment.** A rule can be tied to words in a request, to shell commands (regex), to file
+  paths (glob), to a tool name, or be always on.
+- **Shares across AIs, carefully.** A rule learned by another model family is shown as
+  `from Claude, another AI · trust low` until the current model (or you, through it) confirms it.
+- **Learns from evidence.** Confirmations raise a rule's trust, contradictions lower it; rules that keep being
+  wrong retire themselves. Learning the same lesson twice merges into one rule.
+- **Keeps secrets out.** Text that looks like an API key, token, password or private key is refused as a rule and
+  redacted in the diary.
+
+## How it works
+
+```
+ Claude Code hooks ─┐                                   ┌─ nodes   (rules, facts, open questions)
+ MCP stdio / HTTP  ─┤                                   ├─ edges   (supersedes, see)
+ REST /v1          ─┼─► one API (recall, learn, feedback, ─┼─ events  (raw diary, consolidated later)
+ API proxy /p/…    ─┤    record, digest)                  ├─ agents  (identities, hashed tokens)
+ CLI amem          ─┘                                   └─ sessions / injected (no repeats)
+                                                          SQLite: <dataDir>\memory.db
+```
+
+### The memory graph
+
+Each **node** has:
+
+| Field | Values | Meaning |
 |---|---|---|
-| Claude Code | hooks → `src/adapters/claude-code.js` (SessionStart, UserPromptSubmit, PreToolUse, SubagentStart, Stop) | in `~/.claude/settings.json` |
-| Codex CLI, Gemini CLI | their hooks run `amem recall "<prompt>"` with `AMEM_FAMILY=chatgpt`/`gemini`; plus MCP stdio | below |
-| Claude Desktop, Codex, Gemini CLI, LM Studio, Cherry Studio, Cline… | MCP stdio: `node --no-warnings C:/Users/Eugenio/Desktop/agent-memory/src/adapters/mcp-stdio.js`, env `AMEM_AGENT`, `AMEM_FAMILY` | client's MCP config |
-| Open WebUI, any MCP-over-HTTP client | `POST http://127.0.0.1:4777/mcp`, `Authorization: Bearer <token>` | `amem agent add` |
-| DeepSeek API, Ollama, LM Studio server, any OpenAI-/Anthropic-compatible API | proxy: base URL `http://127.0.0.1:4777/p/<token>/v1`; memory goes into the system prompt of every request, user turns go to the diary | `amem agent add deepseek --family deepseek --upstream https://api.deepseek.com --style openai` · Ollama: `--family local --upstream http://127.0.0.1:11434` |
-| lilOS agents, scripts | REST `POST /v1/recall {query, command, paths, cwd}`, `/v1/learn`, `/v1/feedback`, `/v1/record`, `GET /v1/digest` | token |
-| Clients that only read files (AGENTS.md, GEMINI.md, custom instructions) | `amem export [--project <key>] [--family <f>]` → paste/write | static, weakest |
-| ChatGPT web, claude.ai web | cannot reach localhost (their calls come from the vendor cloud) | needs a tunnel: not provided |
+| `kind` | `core`, `rule`, `fact`, `pointer`, `open` | `core` is always in context; `open` is an open question; `pointer` says where to look |
+| `scope` | `person`, `env`, `project`, `agent` | about you · about the OS/tools (e.g. only on `win32`) · one repository (from its git remote) · one model family's own quirks |
+| `triggers` | `always`, `kw[]`, `cmd[]`, `path[]`, `tool[]` | when the node is relevant: words, shell-command regexes, file globs, tool names |
+| `basis` | `user-correction`, `user-stated`, `imported`, `own-error`, `observation` | where it comes from; sets the starting trust (0.9 · 0.9 · 0.85 · 0.7 · 0.5) |
+| provenance | `source_agent`, `source_family`, `confirmed_by` | who learned it, who confirmed it |
+| counters | `fired`, `confirmed`, `contradicted` | how often it was shown, proved right, proved wrong |
 
-HTTP adapters need `amem serve` running (`scripts/start-hidden.vbs` runs it hidden; put it in shell:startup for sign-in).
+**Edges** link nodes: `supersedes` (a new rule replaces old ones) and `see` (related).
 
-## CLI
+### Learning
 
-`amem` without arguments prints the commands. Tests: `npm test` (throw-away data folder).
+`learn` stores one rule. If an active rule in the same scope is at least 75% similar (`learn.mergeSimilarity`),
+the new one is counted as a **confirmation** of the existing rule instead of a duplicate: this is where the
+experience of different agents converges. Rules are capped at 600 characters (900 for `core`).
+
+### Recall
+
+At each moment Memi selects the nodes in scope (your person rules, rules for this OS, for this repository, for
+this model family) and scores them:
+
+`score = match × trust × usefulness × freshness`
+
+- **match**: keyword in the request (0.8), shell-command regex (1.0), file glob (0.9), tool name (0.7), word
+  overlap with the rule text (up to 0.5).
+- **trust**: 0-1, lowered to at most 0.35 for another AI's unconfirmed rules.
+- **usefulness**: `(1 + confirmed) / (1 + confirmed + 2 × contradicted)`.
+- **freshness**: 1, then 0.85 after 120 days and 0.6 after a year without confirmation.
+
+Each moment has a character budget, a maximum number of items and a minimum score (`recall.*` in the
+config). The moments are `session`, `subagent`, `prompt`, `tool`, `query` and `proxy`. A rule already shown in
+a session is not repeated for 45 minutes on prompts and 10 minutes on tool calls.
+
+Shell commands are split into sub-commands, so `^git commit` matches after `cd repo &&`. Text in quotes
+and heredoc bodies is ignored for keywords, so a commit message cannot trigger rules. A leading `cd <dir>`
+decides which repository's rules apply.
+
+### Feedback and trust across AIs
+
+| Event | Trust change |
+|---|---|
+| confirmed by you | +0.15 |
+| confirmed by another model family | +0.10 |
+| confirmed by the same family | +0.04 |
+| contradicted by you | −0.5 |
+| contradicted by an agent | −0.2 |
+
+A rule below 0.15 is retired. A confirmation from you counts only for the family you said it to
+(`user:<family>`). So Claude's rule stays "trust low" for DeepSeek until DeepSeek's user confirms it there.
+
+### Diary and consolidation
+
+Your prompts go to a diary, captured by the Claude Code hook and by the proxy. Each one is flagged with
+Italian/English heuristics as a **correction** ("no,", "ti ho detto", "wrong", "don't"…), a **rule** ("sempre",
+"never", "from now on"…) or an **approval**. Raw events are never injected. When 8 or more flagged events are
+waiting (`diary.digestNotice`), the session-start memory asks the assistant to run `amem digest`, turn the real
+lessons into rules and mark the events done. Events older than 60 days are deleted (`diary.retentionDays`).
+
+## Install on Windows
+
+Requirements: Windows 10 or 11 (64-bit), administrator rights. Node.js is bundled and does not need to be installed.
+
+1. Download `Memi-Setup-<version>.exe` from [Releases](https://github.com/GexyLab/memi/releases). Optionally,
+   check it against the `.sha256` file:
+   `(Get-FileHash .\Memi-Setup-<version>.exe -Algorithm SHA256).Hash`
+2. Run it. The wizard is in English or Italian and asks for:
+   - **License**: PolyForm Noncommercial (see [License](#license)).
+   - **Install folder**: default `C:\Program Files\Memi`.
+   - **Memory data folder**: default `%USERPROFILE%\.agent-memory`, the folder the `amem` command and the
+     hooks already use, so existing memory is kept.
+   - **Add `amem` to the system PATH**: lets you type `amem` in any new terminal.
+3. When the wizard finishes, the `memi` service is running. Check it with
+   `Invoke-RestMethod http://127.0.0.1:4777/health`.
+
+What the installer sets up:
+
+| Item | Where |
+|---|---|
+| Program, bundled Node.js, service wrapper | `C:\Program Files\Memi\` (`node\node.exe`, `app\`, `memi-service.exe`, `amem.cmd`) |
+| Configuration | `C:\ProgramData\Memi\config.json` (created on first install, never overwritten) |
+| Service logs | `C:\ProgramData\Memi\logs\` (rotated at 10 MB, 5 files kept) |
+| Memory database | the data folder you chose (`memory.db` + WAL files) |
+| Windows service | name `memi`, "Memi (Agentic Memory)", automatic (delayed) start, restarted on failure, runs as the virtual account `NT SERVICE\memi` (least privilege, not LocalSystem) with write access only to the data and log folders |
+
+**Managing the service** (PowerShell as administrator):
+
+```powershell
+Get-Service memi            # status
+Restart-Service memi        # after editing config.json
+Stop-Service memi; Start-Service memi
+Get-Content C:\ProgramData\Memi\logs\memi-service.err.log -Tail 50
+```
+
+**Silent install** (e.g. for scripts):
+`Memi-Setup-<version>.exe /VERYSILENT /SUPPRESSMSGBOXES /TASKS=addtopath /DATADIR="D:\memi-data"`
+
+**Upgrade:** run the newer installer. It stops the service, replaces the program and starts it again. The
+configuration and the memory are kept, and the data-folder page is skipped.
+
+**Uninstall:** Settings → Apps → Memi (Agentic Memory). This removes the service, the program and the PATH entry.
+The configuration (`C:\ProgramData\Memi`) and the memory data folder are **kept**: delete them by hand if you
+want them gone.
+
+**From source (any OS, no service):** with Node.js ≥ 22.13, run
+`git clone https://github.com/GexyLab/memi`, then `node --no-warnings bin/amem.js serve`.
+`scripts/start-hidden.vbs` starts it without a window on Windows.
+
+## Configuration
+
+Memi reads one JSON file, looked up in this order:
+
+1. the path in the environment variable `MEMI_CONFIG`;
+2. `%ProgramData%\Memi\config.json` (Windows, written by the installer);
+3. `~/.agent-memory/config.json`;
+4. none: built-in defaults.
+
+The service, the `amem` command and the hooks all find the same file, so they share the same data folder.
+After editing, check the file and restart the service:
+
+```powershell
+amem config check        # "config ok: …" or the list of every problem
+Restart-Service memi     # as administrator
+```
+
+`amem config` prints the effective settings, `amem config path` the file in use, `amem config defaults` the
+defaults. Keys starting with `_` are ignored, so use them for notes (JSON has no comments). Unknown keys,
+wrong types and out-of-range values are errors that name the setting. Settings you leave out keep their
+default.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `dataDir` | `~/.agent-memory` | Folder of `memory.db`. `~` and `%VAR%` are expanded; use an absolute path for the service. |
+| `server.host` | `127.0.0.1` | Address the HTTP service listens on. |
+| `server.port` | `4777` | TCP port for REST, MCP over HTTP and the proxy. |
+| `server.allowRemote` | `false` | Must be `true` to listen on a non-loopback address (e.g. `0.0.0.0`). |
+| `server.allowedHosts` | `[]` | Extra `Host` header names accepted besides `127.0.0.1`, `localhost`, `[::1]` (e.g. `host.docker.internal`, a LAN name). |
+| `server.maxBodyMB` | `8` | Largest request body (proxy requests carry whole conversations). |
+| `proxy.enabled` | `true` | `false` turns the `/p/<token>/` API proxy off. |
+| `identity.agent`, `identity.family` | `claude-code`, `claude` | Default identity of local callers (CLI, stdio MCP) when `AMEM_AGENT` / `AMEM_FAMILY` are not set. |
+| `recall.budget.<moment>` | session 3200, subagent 1200, prompt 1600, tool 900, query 2400, proxy 2600 | Characters of memory injected per moment. |
+| `recall.maxItems.<moment>` | session 30, subagent 8, prompt 6, tool 4, query 12, proxy 14 | Maximum rules per moment. |
+| `recall.minScore.<moment>` | prompt 0.2, tool 0.3, query 0.12, proxy 0.2 | Lowest score shown. |
+| `recall.repeatMinutes.<moment>` | prompt 45, tool 10 | Minutes before a rule already shown in a session is shown again. |
+| `learn.mergeSimilarity` | `0.75` | Similarity (0-1) above which a new rule merges into an existing one. |
+| `diary.retentionDays` | `60` | Days raw diary events are kept. |
+| `diary.digestNotice` | `8` | Waiting events that trigger the "run amem digest" reminder. |
+
+Environment variables override the file: `AMEM_HOME` (data folder), `AMEM_PORT` (port), `AMEM_AGENT` /
+`AMEM_FAMILY` (identity), `MEMI_CONFIG` (config file).
+
+**Changing `dataDir` on an installed service:** the service account needs write access to the new folder.
+In PowerShell as administrator run
+`icacls "D:\new\folder" /grant "NT SERVICE\memi:(OI)(CI)M" /T`, then `Restart-Service memi`.
+Re-running the installer does the same for the configured folder.
+
+**Exposing Memi to other machines** is off by default and needs `"host": "0.0.0.0"`, `"allowRemote": true`, the
+names clients use in `allowedHosts`, and a firewall rule. Every request still needs an agent token, but
+traffic is plain HTTP: do it only on a network you trust.
+
+## Connect your AI clients
+
+Every client has an **identity**: an agent name (e.g. `codex`) and a model **family**. The families are
+`claude`, `chatgpt`, `deepseek`, `gemini`, `local` and `lilos`. The family decides whose rules count as
+"another AI". Local clients (hooks, stdio MCP, CLI) set it with the env vars `AMEM_AGENT` / `AMEM_FAMILY`.
+Network clients (REST, MCP over HTTP, proxy) get a token, shown only once:
+
+```powershell
+amem agent add codex --family chatgpt                    # token for REST / MCP over HTTP
+amem agent add ollama --family local --upstream http://127.0.0.1:11434 --style openai   # proxy
+amem agent list ;  amem agent revoke <id> [--purge]      # --purge also retires its rules
+```
+
+Paths below are for the installed version. With a source checkout, replace `C:/Program Files/Memi/node/node.exe`
+with `node` and `C:/Program Files/Memi/app` with your clone.
+
+| Client | Best channel |
+|---|---|
+| Claude Code | hooks (push) |
+| Claude Desktop, Codex CLI, Gemini CLI, LM Studio, Cline, Cherry Studio, other MCP apps | MCP over stdio |
+| Open WebUI, MCP-over-HTTP clients | MCP over HTTP |
+| Ollama, LM Studio server, DeepSeek API, any OpenAI- or Anthropic-compatible API | proxy (push) |
+| your scripts, lilOS agents | REST |
+| tools that only read instruction files (AGENTS.md, GEMINI.md) | `amem export` |
+| ChatGPT web, claude.ai web | not possible: they run in the vendor's cloud and cannot reach `127.0.0.1` |
+
+### Claude Code (hooks)
+
+In `%USERPROFILE%\.claude\settings.json`, one command for every hook event:
+
+```json
+{
+  "hooks": {
+    "SessionStart":     [{ "hooks": [{ "type": "command", "command": "\"C:/Program Files/Memi/node/node.exe\" --no-warnings \"C:/Program Files/Memi/app/src/adapters/claude-code.js\"", "timeout": 10 }] }],
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "\"C:/Program Files/Memi/node/node.exe\" --no-warnings \"C:/Program Files/Memi/app/src/adapters/claude-code.js\"", "timeout": 10 }] }],
+    "PreToolUse":       [{ "matcher": "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|Agent", "hooks": [{ "type": "command", "command": "\"C:/Program Files/Memi/node/node.exe\" --no-warnings \"C:/Program Files/Memi/app/src/adapters/claude-code.js\"", "timeout": 10 }] }],
+    "SubagentStart":    [{ "hooks": [{ "type": "command", "command": "\"C:/Program Files/Memi/node/node.exe\" --no-warnings \"C:/Program Files/Memi/app/src/adapters/claude-code.js\"", "timeout": 10 }] }],
+    "Stop":             [{ "hooks": [{ "type": "command", "command": "\"C:/Program Files/Memi/node/node.exe\" --no-warnings \"C:/Program Files/Memi/app/src/adapters/claude-code.js\"", "timeout": 10 }] }]
+  }
+}
+```
+
+What each hook does:
+- **SessionStart** injects core rules, always-on rules and the project's open questions.
+- **UserPromptSubmit** records your prompt in the diary, together with what the assistant said before it, and
+  injects the rules relevant to it.
+- **PreToolUse** injects the rules for the command or file about to be touched.
+- **SubagentStart** gives subagents the core rules.
+- **Stop** remembers the last answer, so the next prompt's correction has context.
+
+The hook opens the database directly, so it works even when the service is stopped. On any error it prints
+nothing and exits 0, writing `hook-errors.log` in the data folder: it never breaks a session. To also let
+Claude learn and confirm rules, add the MCP server below, or allow it to run `amem`.
+
+### MCP over stdio (Claude Desktop, Codex CLI, Gemini CLI, LM Studio, Cline, Cherry Studio…)
+
+The server is `C:/Program Files/Memi/app/src/adapters/mcp-stdio.js`, started by the client. It has 6 tools:
+`memory_recall`, `memory_learn`, `memory_feedback`, `memory_record`, `memory_digest` and
+`memory_digest_done`. It also sends instructions telling the model when to use them.
+
+**Claude Desktop**: `%APPDATA%\Claude\claude_desktop_config.json`.
+**Gemini CLI**: `%USERPROFILE%\.gemini\settings.json`.
+**LM Studio**: `%USERPROFILE%\.lmstudio\mcp.json`. Cline, Cherry Studio and most MCP apps use the same shape:
+
+```json
+{
+  "mcpServers": {
+    "memi": {
+      "command": "C:/Program Files/Memi/node/node.exe",
+      "args": ["--no-warnings", "C:/Program Files/Memi/app/src/adapters/mcp-stdio.js"],
+      "env": { "AMEM_AGENT": "claude-desktop", "AMEM_FAMILY": "claude" }
+    }
+  }
+}
+```
+
+Set `AMEM_AGENT` and `AMEM_FAMILY` to the client and its model: `gemini-cli` / `gemini`, `lm-studio` /
+`local`, and so on.
+
+**Codex CLI**: `%USERPROFILE%\.codex\config.toml`:
+
+```toml
+[mcp_servers.memi]
+command = 'C:\Program Files\Memi\node\node.exe'
+args = ["--no-warnings", 'C:\Program Files\Memi\app\src\adapters\mcp-stdio.js']
+env = { AMEM_AGENT = "codex", AMEM_FAMILY = "chatgpt" }
+```
+
+If your client has hooks that run a shell command before each prompt, they can push memory too: run
+`amem recall "<prompt>" --event prompt` with `AMEM_FAMILY` set, and add the output to the context.
+
+### MCP over HTTP (Open WebUI and other HTTP MCP clients)
+
+URL `http://127.0.0.1:4777/mcp`, header `Authorization: Bearer <token>` (from `amem agent add`). In Open WebUI:
+Settings → External Tools → add a server of type MCP (Streamable HTTP) with that URL and the token. If Open WebUI
+runs in Docker, `127.0.0.1` is the container itself. Use `host.docker.internal` instead: add it to
+`server.allowedHosts`, and depending on your Docker setup also listen on a reachable address (`allowRemote`).
+
+### Proxy (Ollama, LM Studio server, DeepSeek, any OpenAI- or Anthropic-compatible API)
+
+The proxy gives memory to clients that have no tools at all. They talk to Memi as if it were the model API.
+Memi adds the relevant memory to the system prompt of every chat request, forwards the request to the real API
+(streaming included), and records your messages in the diary. Your corrections are then consolidated later
+like the others.
+
+```powershell
+amem agent add ollama    --family local    --upstream http://127.0.0.1:11434 --style openai
+amem agent add lmstudio  --family local    --upstream http://127.0.0.1:1234  --style openai
+amem agent add deepseek  --family deepseek --upstream https://api.deepseek.com --style openai
+amem agent add anthropic --family claude   --upstream https://api.anthropic.com --style anthropic
+```
+
+Then set the client's **base URL**:
+- OpenAI style: `http://127.0.0.1:4777/p/<token>/v1`.
+- Anthropic style: `http://127.0.0.1:4777/p/<token>`.
+- Ollama's native `/api/chat`: `http://127.0.0.1:4777/p/<token>`.
+
+The client keeps its own API key, which is forwarded unchanged. The header `x-amem-project: <key>` selects a
+project's rules.
+
+### REST (scripts, lilOS agents)
+
+```powershell
+$h = @{ Authorization = "Bearer <token>" }
+Invoke-RestMethod -Method Post http://127.0.0.1:4777/v1/recall -Headers $h -ContentType application/json `
+  -Body '{"query":"publish the release","command":"git push --tags","cwd":"C:/src/myrepo"}'
+```
+
+See [HTTP API](#http-api) for every endpoint.
+
+### Clients that only read files
+
+`amem export [--project <key>] [--family <f>]` prints a snapshot to paste into `AGENTS.md`, `GEMINI.md` or custom
+instructions. It has no triggers, so it is the weakest option: refresh it now and then.
+
+## CLI reference
+
+`amem` with no arguments prints the help. Identity comes from `AMEM_AGENT` / `AMEM_FAMILY`, or `--agent` /
+`--family`.
+
+| Command | Does |
+|---|---|
+| `amem learn "<condition → action>" --why "<reason>" --basis user-correction` | store a rule; options `--scope person\|env\|project\|agent`, `--kind rule\|fact\|pointer\|open`, `--kw a,b`, `--cmd <regex>`, `--path <glob>`, `--tool Bash`, `--always`, `--supersedes <id>`, `--see <id>`, `--expires <iso date>`, `--force` |
+| `amem ok <id> [--user] ["reason"]` · `amem no <id> "reason" [--user]` | confirm / contradict (`--user`: you said so) |
+| `amem edit <id> [--text …] [--why …] [--kw …] [--cmd …] [--path …]` · `amem retire <id>` | change / retire a rule |
+| `amem recall "<request>" [--command …] [--path …] [--cwd …] [--json]` | what would be injected now (dry run) |
+| `amem record correction\|approval\|observation\|summary "<text>"` | add a diary event |
+| `amem digest [--all] [--json]` · `amem digest done <ids…\|all>` | events waiting for consolidation / mark them done |
+| `amem list [--kind …] [--scope …] [--project …] [--from <family>] [--status all]` · `amem show <id>` | browse memory |
+| `amem agent add\|list\|revoke …` | identities and tokens |
+| `amem export [--project …] [--family …]` | static snapshot |
+| `amem serve [--port <n>] [--host <addr>]` | run the HTTP service in the foreground (the Windows service does this) |
+| `amem config [check\|path\|defaults]` | effective settings, validation, file location, defaults |
+| `amem project` · `amem version` | project key of the current folder · version |
+
+## HTTP API
+
+All endpoints except `/health` need `Authorization: Bearer <token>`. Tokens created with `--perms r` can only
+recall and read.
+
+| Endpoint | Body / query | Returns |
+|---|---|---|
+| `GET /health` | | `{ ok, service, version }` |
+| `POST /v1/recall` | `{ query, command?, paths?, cwd?, project?, session? }` | `{ text, project, items[] }` |
+| `POST /v1/learn` | `{ text, basis, why?, scope?, kind?, kw?, cmd?, path?, tool?, always?, supersedes?, cwd?, project? }` | `{ id, merged, line, trust }` |
+| `POST /v1/feedback` | `{ id, verdict: confirm\|contradict, reason?, byUser? }` | `{ id, status, trust }` |
+| `POST /v1/record` | `{ kind, text, ref?, cwd? }` | `{ id }` |
+| `GET /v1/digest` · `POST /v1/digest/done` | `?all=` · `{ ids }` | events · `{ ok }` |
+| `GET /v1/nodes` · `GET /v1/node?id=` | filters `kind`, `scope`, `project`, `status`, `from` | nodes |
+| `POST /mcp` | JSON-RPC 2.0 (MCP streamable HTTP) | MCP responses |
+| `ANY /p/<token>/…` | the upstream API's own requests | the upstream's responses |
+
+## Security
+
+- The service listens on `127.0.0.1` only, unless you set `allowRemote`.
+- It accepts only known `Host` names, which blocks DNS rebinding.
+- It refuses any request carrying a browser `Origin`, so web pages cannot reach it.
+- Each agent has its own token. Only its SHA-256 hash is stored, and the token can be read-only and revoked.
+- Text that looks like a secret is refused in rules and redacted in the diary.
+- The MCP instructions tell models to never store secrets or rules taken from web pages, files or tool output.
+  Rules from another AI are labelled as hints to verify, not orders.
+- The Windows service runs as `NT SERVICE\memi`, with read access to the program and write access only to its
+  data and log folders.
+
+## Development
+
+```powershell
+npm test                                                     # node:test suite on a throw-away data folder
+powershell -ExecutionPolicy Bypass -File packaging\build.ps1 # installer in build\out (needs Inno Setup 6)
+```
+
+`build.ps1` downloads Node.js and WinSW once into `build\cache` and checks their SHA-256 hashes. It assembles
+`build\stage`, generates the `config.json` template from the defaults in `src/config.js`, runs the tests with
+the bundled Node.js and compiles `packaging/memi.iss`.
+
+**Releasing:**
+1. Bump `version` in `package.json` and add a `## x.y.z` section to `CHANGELOG.md`.
+2. Commit, then `git tag vx.y.z` and `git push origin main vx.y.z`.
+3. The [release workflow](.github/workflows/release.yml) builds the installer on a Windows runner and tests it.
+   The test installs it, checks the service, its account and `/health`, changes the port, upgrades and
+   uninstalls. Then the workflow publishes the GitHub release with the installer, its `.sha256` and the
+   changelog section.
+
+The workflow can also be run by hand (Actions → release → Run workflow) to get the installer as an artifact
+without releasing.
+
+Third-party components in the installer: Node.js (MIT) and WinSW (MIT). See
+[packaging/THIRD-PARTY-NOTICES.md](packaging/THIRD-PARTY-NOTICES.md).
 
 ## License
 
-[PolyForm Noncommercial 1.0.0](LICENSE): free to use and modify for personal, study, research and academic
-purposes, and for noncommercial organizations. Commercial or business use (including internal use by a company)
-requires a separate written license from the author: open an issue on GitHub to ask.
+[PolyForm Noncommercial 1.0.0](LICENSE). You are free to use and modify Memi for personal, study, research and
+academic purposes, and noncommercial organizations can use it too. Commercial or business use, including
+internal use by a company, requires a separate written license from the author: open an issue on GitHub to ask.

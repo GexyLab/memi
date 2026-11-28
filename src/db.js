@@ -3,9 +3,9 @@
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
-import os from 'node:os';
+import { config } from './config.js';
 
-export const HOME = process.env.AMEM_HOME || path.join(os.homedir(), '.agent-memory');
+export const HOME = config().dataDir;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS nodes(

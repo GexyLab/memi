@@ -5,6 +5,8 @@ import { localWho } from './who.js';
 import { projectKey } from './context.js';
 import { HOME } from './db.js';
 import { exportText } from './export.js';
+import { config, configPath, DEFAULTS } from './config.js';
+import { VERSION } from './version.js';
 
 const MULTI = new Set(['kw', 'cmd', 'path', 'tool', 'supersedes', 'see']);
 function parse(argv) {
@@ -20,7 +22,7 @@ function parse(argv) {
   return { pos, f };
 }
 
-const HELP = `amem — Memi, Agentic Memory (data: ${HOME})
+const HELP = () => `amem ${VERSION} — Memi, Agentic Memory (data: ${HOME}; config: ${config().file || 'defaults'})
   learn "<condition → action>" --why "<reason>" --basis user-correction|user-stated|own-error|observation
         [--scope person|env|project|agent] [--kind rule|fact|pointer|open] [--kw a,b] [--cmd <regex>]...
         [--path <glob>]... [--tool Bash] [--supersedes <id>] [--always] [--expires <iso>] [--force]
@@ -34,9 +36,10 @@ const HELP = `amem — Memi, Agentic Memory (data: ${HOME})
   agent add <id> --family <claude|chatgpt|deepseek|gemini|local|lilos> [--name ..] [--perms r|rw]
         [--upstream <api origin> --style openai|anthropic]     agent list | agent revoke <id> [--purge]
   export [--project <key>] [--family <f>]    snapshot for AGENTS.md / GEMINI.md / system prompts
-  serve [--port 4777]                HTTP: REST /v1, MCP /mcp, proxy /p/<token>/
+  serve [--port <n>] [--host <addr>]  HTTP: REST /v1, MCP /mcp, proxy /p/<token>/
+  config [check|path|defaults]       effective settings, validation, file location
   project                            project key of the current directory
-Identity: env AMEM_AGENT / AMEM_FAMILY (default claude-code / claude).`;
+Identity: env AMEM_AGENT / AMEM_FAMILY (default from config identity). Config file: env MEMI_CONFIG.`;
 
 export async function main(argv) {
   const { pos, f } = parse(argv);
@@ -84,8 +87,9 @@ export async function main(argv) {
       if (a1 === 'add') {
         const id = rest[0];
         const token = addAgent({ id, name: f.name, family: String(f.family || '').toLowerCase(), perms: f.perms || 'rw', upstream: f.upstream, style: f.style });
-        return print(`agent ${id} ready.\n  token: ${token}\n  REST/MCP: Authorization: Bearer ${token}  (http://127.0.0.1:4777/v1/…, /mcp)` +
-          (f.upstream ? `\n  proxy base URL: http://127.0.0.1:4777/p/${token}${f.style === 'anthropic' ? '' : '/v1'}  (keep the client's own API key)` : '') +
+        const base = `http://127.0.0.1:${config().server.port}`;
+        return print(`agent ${id} ready.\n  token: ${token}\n  REST/MCP: Authorization: Bearer ${token}  (${base}/v1/…, /mcp)` +
+          (f.upstream ? `\n  proxy base URL: ${base}/p/${token}${f.style === 'anthropic' ? '' : '/v1'}  (keep the client's own API key)` : '') +
           '\n  the token is shown only now.');
       }
       if (a1 === 'revoke') { revokeAgent(rest[0], { purge: !!f.purge }); return print(`revoked ${rest[0]}`); }
@@ -95,10 +99,21 @@ export async function main(argv) {
     case 'serve': {
       const { startServer, DEFAULT_PORT } = await import('./server.js');
       const port = Number(f.port || DEFAULT_PORT);
-      startServer(port).on('listening', () => console.log(`Memi on http://127.0.0.1:${port}`));
+      const host = typeof f.host === 'string' ? f.host : config().server.host;
+      const srv = startServer(port, host);
+      srv.on('listening', () => console.log(`Memi ${VERSION} on http://${host.includes(':') ? `[${host}]` : host}:${port} (data: ${HOME}; config: ${config().file || 'defaults'})`));
+      srv.on('error', (e) => { console.error(`amem: cannot listen on ${host}:${port}: ${e.message}`); process.exit(1); });
       return new Promise(() => {});
     }
     case 'project': return print(projectKey(cwd) || '(not in a git repo)');
-    default: return print(HELP);
+    case 'config': {
+      if (a1 === 'path') return print(configPath() || '(no config file: defaults in use)');
+      if (a1 === 'defaults') return print(DEFAULTS);
+      const c = config(); // throws with every problem listed when the file is invalid
+      if (a1 === 'check') return print(`config ok: ${c.file || 'no file, defaults in use'}`);
+      return print(c);
+    }
+    case 'version': case '--version': return print(VERSION);
+    default: return print(HELP());
   }
 }

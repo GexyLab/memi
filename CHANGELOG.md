@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 - 2026-11-28
 
 - `exact` trigger option (`amem learn/edit --exact`, MCP `memory_learn.exact`): the rule fires only on its
   own kw/cmd/path/tool triggers, never on words it shares with the request.

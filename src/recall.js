@@ -123,8 +123,8 @@ function formatLine({ n, foreign, low }) {
 export function render(items, ctx = {}) {
   if (!items.length) return '';
   const head = ctx.event === 'session' || ctx.event === 'proxy'
-    ? 'agent-memory — what you learned working with this user (ids for feedback):'
-    : ctx.event === 'tool' ? 'agent-memory — rules for this action:' : 'agent-memory — relevant to this request:';
+    ? 'Memi — what you learned working with this user (ids for feedback):'
+    : ctx.event === 'tool' ? 'Memi — rules for this action:' : 'Memi — relevant to this request:';
   return [head, ...items.map((i) => i.line)].join('\n');
 }
 

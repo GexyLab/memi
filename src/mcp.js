@@ -1,7 +1,7 @@
 // MCP (JSON-RPC 2.0) handler, shared by the stdio and the streamable-HTTP transports.
 import { apiRecall, apiLearn, apiFeedback, apiRecord, apiDigest, apiDigestDone } from './api.js';
 
-const INSTRUCTIONS = `agent-memory is the shared long-term memory of the AI agents that work with this user.
+const INSTRUCTIONS = `Memi (Agentic Memory) is the shared long-term memory of the AI agents that work with this user.
 Use it so you behave like a collaborator with experience:
 1. At the start of every task call memory_recall with the request (and cwd/project when you know it). Call it again before risky actions (git, deletes, publishing, installs) with the command.
 2. When the user corrects you or states a lasting rule or preference, call memory_learn at once: one terse rule "condition -> action", with why and basis.
@@ -41,7 +41,7 @@ export async function handleRpc(msg, who) {
   const fail = (code, message) => (id === undefined ? null : { jsonrpc: '2.0', id, error: { code, message } });
   switch (method) {
     case 'initialize':
-      return reply({ protocolVersion: params?.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'agent-memory', version: '0.1.0' }, instructions: INSTRUCTIONS });
+      return reply({ protocolVersion: params?.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'memi', version: '0.1.0' }, instructions: INSTRUCTIONS });
     case 'notifications/initialized': case 'notifications/cancelled': return null;
     case 'ping': return reply({});
     case 'tools/list': return reply({ tools: TOOLS.map(({ run, ...t }) => t) });

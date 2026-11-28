@@ -102,11 +102,11 @@ test('proxy injects memory into OpenAI and Anthropic requests and records the pr
   const r = await req(port, 'POST', `/p/${tok}/v1/chat/completions`, { body: { model: 'm', messages: [{ role: 'user', content: 'no, prima del git commit controlla sempre' }] }, headers: { authorization: 'Bearer upstream-key' } });
   assert.equal(r.status, 200);
   assert.equal(seen.messages[0].role, 'system');
-  assert.match(seen.messages[0].content, /agent-memory[\s\S]*from Claude, another AI · trust low/);
+  assert.match(seen.messages[0].content, /Memi —[\s\S]*from Claude, another AI · trust low/);
   assert.equal(seen.messages[1].content, 'no, prima del git commit controlla sempre');
   const tokA = addAgent({ id: 'anth-test', family: 'claude', upstream: 'http://127.0.0.1:47902', style: 'anthropic' });
   await req(port, 'POST', `/p/${tokA}/v1/messages`, { body: { model: 'm', system: 'base', messages: [{ role: 'user', content: [{ type: 'text', text: 'git commit now' }] }] } });
-  assert.match(seen.system, /^base\n\nagent-memory/);
+  assert.match(seen.system, /^base\n\nMemi —/);
   const { apiDigest } = await import('../src/api.js');
   assert.ok(apiDigest({}).some((e) => e.agent === 'ollama-test' && e.flag === 'correction'));
 });

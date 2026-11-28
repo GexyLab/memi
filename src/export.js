@@ -15,9 +15,9 @@ export function exportText({ project, family = 'claude' }) {
     const { foreign, low } = trustFor(n, family);
     return `- [${n.id}]${foreign ? ` (from ${familyName(n.source_family)}, another AI${low ? ' · trust low' : ''})` : ''} ${n.kind === 'open' ? 'OPEN: ' : ''}${n.text}${n.why ? ` — why: ${n.why}` : ''}`;
   });
-  return `# agent-memory snapshot (${new Date().toISOString().slice(0, 10)}${project ? `, project ${project}` : ''})
+  return `# Memi (Agentic Memory) snapshot (${new Date().toISOString().slice(0, 10)}${project ? `, project ${project}` : ''})
 Shared memory of the AI agents working with this user. Live service: \`amem recall "<task>"\` (shell),
-MCP server "agent-memory", or POST http://127.0.0.1:4777/v1/recall. When the user corrects you or states a
+MCP server "memi", or POST http://127.0.0.1:4777/v1/recall. When the user corrects you or states a
 lasting rule: \`amem learn "<condition → action>" --why "<reason>" --basis user-correction\` (set AMEM_FAMILY to your model family).
 
 ${lines.join('\n')}

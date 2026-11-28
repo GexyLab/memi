@@ -1,4 +1,4 @@
-# agent-memory
+# Memi (Agentic Memory)
 
 Local memory service shared by AI agents. Lessons learned working with the user are nodes of a graph
 (SQLite, `~/.agent-memory/memory.db`) with triggers, scope, provenance and trust; adapters push the few
@@ -16,7 +16,7 @@ that matter into a model's context at the right moment, or let the model pull th
 |---|---|---|
 | Claude Code | hooks → `src/adapters/claude-code.js` (SessionStart, UserPromptSubmit, PreToolUse, SubagentStart, Stop) | in `~/.claude/settings.json` |
 | Codex CLI, Gemini CLI | their hooks run `amem recall "<prompt>"` with `AMEM_FAMILY=chatgpt`/`gemini`; plus MCP stdio | below |
-| Claude Desktop, Codex, Gemini CLI, LM Studio, Cherry Studio, Cline… | MCP stdio: `node --no-warnings C:/Users/Eugenio/agent-memory/src/adapters/mcp-stdio.js`, env `AMEM_AGENT`, `AMEM_FAMILY` | client's MCP config |
+| Claude Desktop, Codex, Gemini CLI, LM Studio, Cherry Studio, Cline… | MCP stdio: `node --no-warnings C:/Users/Eugenio/Desktop/agent-memory/src/adapters/mcp-stdio.js`, env `AMEM_AGENT`, `AMEM_FAMILY` | client's MCP config |
 | Open WebUI, any MCP-over-HTTP client | `POST http://127.0.0.1:4777/mcp`, `Authorization: Bearer <token>` | `amem agent add` |
 | DeepSeek API, Ollama, LM Studio server, any OpenAI-/Anthropic-compatible API | proxy: base URL `http://127.0.0.1:4777/p/<token>/v1`; memory goes into the system prompt of every request, user turns go to the diary | `amem agent add deepseek --family deepseek --upstream https://api.deepseek.com --style openai` · Ollama: `--family local --upstream http://127.0.0.1:11434` |
 | lilOS agents, scripts | REST `POST /v1/recall {query, command, paths, cwd}`, `/v1/learn`, `/v1/feedback`, `/v1/record`, `GET /v1/digest` | token |
@@ -28,3 +28,9 @@ HTTP adapters need `amem serve` running (`scripts/start-hidden.vbs` runs it hidd
 ## CLI
 
 `amem` without arguments prints the commands. Tests: `npm test` (throw-away data folder).
+
+## License
+
+[PolyForm Noncommercial 1.0.0](LICENSE): free to use and modify for personal, study, research and academic
+purposes, and for noncommercial organizations. Commercial or business use (including internal use by a company)
+requires a separate written license from the author: open an issue on GitHub to ask.

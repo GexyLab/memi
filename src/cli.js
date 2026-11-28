@@ -20,7 +20,7 @@ function parse(argv) {
   return { pos, f };
 }
 
-const HELP = `amem — agent-memory (data: ${HOME})
+const HELP = `amem — Memi, Agentic Memory (data: ${HOME})
   learn "<condition → action>" --why "<reason>" --basis user-correction|user-stated|own-error|observation
         [--scope person|env|project|agent] [--kind rule|fact|pointer|open] [--kw a,b] [--cmd <regex>]...
         [--path <glob>]... [--tool Bash] [--supersedes <id>] [--always] [--expires <iso>] [--force]
@@ -95,7 +95,7 @@ export async function main(argv) {
     case 'serve': {
       const { startServer, DEFAULT_PORT } = await import('./server.js');
       const port = Number(f.port || DEFAULT_PORT);
-      startServer(port).on('listening', () => console.log(`agent-memory on http://127.0.0.1:${port}`));
+      startServer(port).on('listening', () => console.log(`Memi on http://127.0.0.1:${port}`));
       return new Promise(() => {});
     }
     case 'project': return print(projectKey(cwd) || '(not in a git repo)');

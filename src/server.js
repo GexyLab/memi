@@ -110,7 +110,7 @@ export function startServer(port = DEFAULT_PORT) {
     try {
       if (!localOnly(req, port)) return send(res, 403, { error: 'local clients only' });
       const u = new URL(req.url, `http://127.0.0.1:${port}`);
-      if (u.pathname === '/health') return send(res, 200, { ok: true, service: 'agent-memory' });
+      if (u.pathname === '/health') return send(res, 200, { ok: true, service: 'memi' });
 
       const pm = /^\/p\/([^/]+)(\/.*)?$/.exec(u.pathname);
       if (pm) {

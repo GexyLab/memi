@@ -1,0 +1,33 @@
+# Tests on every push to development (what «pubblica dev» does) and on pull requests. «pubblica prod» publishes only a
+# commit whose run here is green.
+name: test
+
+on:
+  push:
+    branches: [development]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Node.js tests (Memi and modules)
+        run: |
+          node --version
+          $files = @(Get-ChildItem test -Filter *.test.js | ForEach-Object FullName)
+          if (Test-Path modules) { $files += @(Get-ChildItem modules -Recurse -Filter *.test.js | Where-Object { $_.Directory.Name -eq 'test' } | ForEach-Object FullName) }
+          node --no-warnings --test @files
+          if ($LASTEXITCODE) { throw 'tests failed' }
+
+      - name: Status icon and window compile
+        run: |
+          $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          & $csc /nologo /target:winexe /codepage:65001 /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.ServiceProcess.dll /r:System.Web.Extensions.dll "/out:$env:RUNNER_TEMP\memi-tray.exe" packaging\tray\*.cs
+          if ($LASTEXITCODE) { throw 'tray compile failed' }

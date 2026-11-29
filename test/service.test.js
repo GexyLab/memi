@@ -13,6 +13,9 @@ process.env.AMEM_HOME = HOME;
 process.env.MEMI_CONFIG = path.join(HOME, 'config.json');
 fs.writeFileSync(process.env.MEMI_CONFIG, JSON.stringify({ _note: 'test', server: { allowedHosts: ['memi.test'] } }));
 const ROOT = path.resolve(import.meta.dirname, '..');
+// Test modules only (test/fixtures/modules), never the installed ones.
+process.env.MEMI_MODULES = path.join(ROOT, 'test', 'fixtures', 'modules');
+await (await import('../src/modules.js')).loadModules();
 const { apiLearn, apiRecall, apiFeedback, apiEdit } = await import('../src/api.js');
 const { addAgent } = await import('../src/store.js');
 const { startServer } = await import('../src/server.js');
@@ -91,7 +94,7 @@ test('REST + MCP over HTTP: auth, host and origin checks', async () => {
   const r = await req(port, 'POST', '/v1/recall', { body: { query: 'git commit', command: 'git commit -m x' }, headers: { authorization: `Bearer ${token}` } });
   assert.equal(r.status, 200); assert.match(JSON.parse(r.body).text, /from Claude, another AI · trust low/);
   const m = await req(port, 'POST', '/mcp', { body: { jsonrpc: '2.0', id: 1, method: 'tools/list' }, headers: { authorization: `Bearer ${token}` } });
-  assert.equal(JSON.parse(m.body).result.tools.length, 6);
+  assert.equal(JSON.parse(m.body).result.tools.filter((t) => t.name !== 'memory_hello').length, 6); // + the test module's tool
 });
 
 test('proxy injects memory into OpenAI and Anthropic requests and records the prompt', async () => {
@@ -240,4 +243,237 @@ test('rpc bridge for the Memi window: batch, rules written there trusted by ever
   const a = rpc({ method: 'agentAdd', params: { id: 'win-test', family: 'Local', upstream: 'http://127.0.0.1:1' } }).result;
   assert.match(a.token, /^amem_/); assert.match(a.proxy, /\/p\/amem_.*\/v1$/);
   assert.equal(rpc({ method: 'agents' }).result.find((x) => x.id === 'win-test').family, 'local');
+});
+
+test('modules: discovery, statuses, broken modules never break Memi', async () => {
+  const { listModules } = await import('../src/modules.js');
+  const by = Object.fromEntries(listModules().map((m) => [m.id, m]));
+  assert.equal(by.hello.status, 'ok'); assert.equal(by.hello.enabled, true); assert.equal(by.hello.version, '1.2.0');
+  assert.deepEqual(by.hello.commands, ['hello']); // "learn" is a core command
+  assert.equal(by.faulty.status, 'ok');
+  assert.equal(by.broken.status, 'error'); assert.match(by.broken.problem, /boom at import/);
+  assert.equal(by.badmanifest.status, 'invalid'); assert.match(by.badmanifest.problem, /"id"/);
+  assert.equal(by.future.status, 'incompatible'); assert.match(by.future.problem, /needs Memi >=99/);
+  const r = apiRecall({ event: 'prompt', prompt: 'hello there', dryRun: true }, claude);
+  assert.match(r.text, /- hello module: Hello \(prompt\)/);
+  assert.match(fs.readFileSync(path.join(HOME, 'module-errors.log'), 'utf8'), /\[faulty\] recall prompt: Error: faulty recall/);
+  assert.doesNotMatch(apiRecall({ event: 'prompt', prompt: 'nothing to greet', dryRun: true }, claude).text, /hello module/);
+  const { satisfies } = await import('../src/module-manifest.js');
+  assert.ok(satisfies('0.5.0', '>=0.5.0 <1.0.0') && satisfies('0.5.3', '^0.5.0') && !satisfies('0.6.0', '^0.5.0') && satisfies('1.4.0', '^1.2.0'));
+});
+
+test('modules: per-user on/off and settings, validated, applied without a restart', async () => {
+  const { changeConfig, loadConfig, config } = await import('../src/config.js');
+  const say = () => apiRecall({ event: 'query', query: 'hello', dryRun: true }, claude).text;
+  changeConfig({ values: { 'modules.hello.greeting': 'Ciao', 'modules.hello.times': 2, 'modules.hello.style': 'loud' } });
+  await new Promise((r) => setTimeout(r, 1100));
+  assert.match(say(), /hello module: CIAO CIAO \(query\)/);
+  assert.equal(JSON.parse(fs.readFileSync(config().userFile, 'utf8')).modules.hello.times, 2);
+  assert.throws(() => changeConfig({ values: { 'modules.hello.times': 9 } }), /modules\.hello\.times" must be <= 5/);
+  assert.throws(() => changeConfig({ values: { 'modules.hello.style': 'shy' } }), /must be one of plain, loud/);
+  assert.throws(() => changeConfig({ values: { 'modules.hello.nope': 1 } }), /unknown setting "modules\.hello\.nope"/);
+  assert.throws(() => changeConfig({ values: { 'modules.ghost.enabled': true } }), /unknown module "ghost"/);
+  assert.throws(() => changeConfig({ target: 'user', values: { 'modules.hello': {} } }), /is a group/);
+  changeConfig({ values: { 'modules.hello.enabled': false } });
+  await new Promise((r) => setTimeout(r, 1100));
+  assert.doesNotMatch(say(), /hello module/);
+  // A module that is not installed any more never makes the settings invalid.
+  const doc = JSON.parse(fs.readFileSync(config().userFile, 'utf8'));
+  doc.modules.removed = { enabled: true, anything: 1 };
+  fs.writeFileSync(config().userFile, JSON.stringify(doc));
+  assert.equal(loadConfig().modules.hello.enabled, false);
+  changeConfig({ unset: ['modules'] });
+  await new Promise((r) => setTimeout(r, 1100));
+  assert.match(say(), /hello module: Hello \(query\)/);
+});
+
+test('modules: commands, MCP tools, rpc listing', async () => {
+  const cli = (...a) => execFileSync(process.execPath, ['--no-warnings', path.join(ROOT, 'bin/amem.js'), ...a], { env: { ...process.env } }).toString().trim();
+  assert.equal(cli('hello', 'Eugenio'), 'Hello, Eugenio');
+  assert.match(cli('help'), /hello \[name\] .*\(module hello\)/);
+  const list = cli('modules');
+  assert.match(list, /^badmanifest +\? +invalid +badmanifest$/m);
+  assert.match(list, /^broken +0\.1\.0 +error +Broken\n +boom at import$/m);
+  assert.match(list, /^hello +1\.2\.0 +on +Hello$/m);
+  cli('modules', 'disable', 'hello');
+  assert.throws(() => execFileSync(process.execPath, ['--no-warnings', path.join(ROOT, 'bin/amem.js'), 'hello'], { env: { ...process.env }, stdio: 'pipe' }), /module hello is turned off/);
+  cli('modules', 'enable', 'hello');
+  const { handleRpc } = await import('../src/mcp.js');
+  await new Promise((r) => setTimeout(r, 1100));
+  const names = (await handleRpc({ id: 1, method: 'tools/list' }, claude)).result.tools.map((t) => t.name);
+  assert.ok(names.includes('memory_hello'));
+  assert.equal(names.filter((n) => n === 'memory_recall').length, 1);
+  const call = await handleRpc({ id: 2, method: 'tools/call', params: { name: 'memory_hello', arguments: {} } }, { ...claude, perms: 'r' });
+  assert.equal(call.result.content[0].text, 'Hello claude-code');
+  const rpc = JSON.parse(execFileSync(process.execPath, ['--no-warnings', path.join(ROOT, 'bin/amem.js'), 'rpc'], { input: '{"method":"modules"}', env: { ...process.env } }).toString());
+  assert.equal(rpc.result.find((m) => m.id === 'hello').settings.times.max, 5);
+  const { open } = await import('../src/db.js');
+  assert.ok(open().prepare("SELECT name FROM sqlite_master WHERE name = 'm_hello_seen'").get());
+});
+
+test('updates: signed manifest, plan, download check, self-test, swap, rollback', async () => {
+  const U = await import('../src/update.js');
+  const crypto = await import('node:crypto');
+  const FIX = path.join(ROOT, 'test', 'fixtures', 'modules');
+  const T = fs.mkdtempSync(path.join(HOME, 'upd-'));
+  const root = path.join(T, 'install'), prod = path.join(T, 'production');
+  const copyApp = (dst, version) => {
+    for (const p of ['bin', 'src']) fs.cpSync(path.join(ROOT, p), path.join(dst, 'app', p), { recursive: true });
+    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+    fs.writeFileSync(path.join(dst, 'app', 'package.json'), JSON.stringify({ ...pkg, version }));
+  };
+  const snapshot = (dir) => {
+    const out = {};
+    const walk = (d) => {
+      for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+        const f = path.join(d, e.name);
+        if (e.isDirectory()) { if (e.name !== '.update') walk(f); } else out[path.relative(dir, f)] = U.sha256File(f);
+      }
+    };
+    walk(dir);
+    return out;
+  };
+  // Installed: Memi 0.4.0 + modules hello 1.2.0 and faulty; an old status icon; a source file the new version drops.
+  copyApp(root, '0.4.0');
+  fs.writeFileSync(path.join(root, 'memi-tray.exe'), 'old tray');
+  fs.writeFileSync(path.join(root, 'app', 'src', 'stale.js'), '// not in the new version');
+  for (const id of ['hello', 'faulty']) fs.cpSync(path.join(FIX, id), path.join(root, 'modules', id), { recursive: true });
+  // Production: Memi 0.9.0, a new status icon, hello 1.3.0, new module greet, no faulty.
+  copyApp(path.join(prod, 'memi'), '0.9.0');
+  fs.writeFileSync(path.join(prod, 'memi', 'memi-tray.exe'), 'new tray');
+  fs.cpSync(path.join(FIX, 'hello'), path.join(prod, 'modules', 'hello'), { recursive: true });
+  const hm = JSON.parse(fs.readFileSync(path.join(prod, 'modules', 'hello', 'module.json'), 'utf8'));
+  fs.writeFileSync(path.join(prod, 'modules', 'hello', 'module.json'), JSON.stringify({ ...hm, version: '1.3.0' }));
+  fs.mkdirSync(path.join(prod, 'modules', 'greet'));
+  fs.writeFileSync(path.join(prod, 'modules', 'greet', 'module.json'), JSON.stringify({ id: 'greet', version: '0.1.0', name: { en: 'Greet' } }));
+  const greet = path.join(prod, 'modules', 'greet', 'index.js');
+
+  const pair = () => crypto.generateKeyPairSync('ed25519', { publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } });
+  const { publicKey, privateKey } = pair();
+  const publish = (manifest = U.buildManifest(prod, { published: '2026-12-01T10:00:00.000Z' })) => {
+    const bytes = JSON.stringify(manifest, null, 1);
+    fs.writeFileSync(path.join(prod, 'manifest.json'), bytes);
+    fs.writeFileSync(path.join(prod, 'manifest.sig'), U.signManifest(bytes, privateKey));
+    return manifest;
+  };
+  const read = () => U.readManifest({ source: prod, publicKey });
+  const before = snapshot(root);
+
+  // A module that does not load: the self-test stops the update, nothing installed changes.
+  fs.writeFileSync(greet, 'throw new Error("bad greet");\n');
+  publish();
+  await assert.rejects(U.applyUpdate(U.planUpdate(await read(), { root }), { root, source: prod }), /self-test: module greet/);
+  assert.deepEqual(snapshot(root), before);
+
+  fs.writeFileSync(greet, 'export default { recall: () => null };\n');
+  const m = publish();
+  // Signature: another key, or one changed byte, and the manifest is refused.
+  await assert.rejects(U.readManifest({ source: prod, publicKey: pair().publicKey }), /signature is not valid/);
+  const good = fs.readFileSync(path.join(prod, 'manifest.json'), 'utf8');
+  fs.writeFileSync(path.join(prod, 'manifest.json'), good.replace('0.9.0', '0.9.1'));
+  await assert.rejects(read(), /signature is not valid/);
+  fs.writeFileSync(path.join(prod, 'manifest.json'), good);
+  await assert.rejects(U.readManifest({ source: prod, publicKey: null }), /no update key/);
+
+  const plan = U.planUpdate(await read(), { root });
+  assert.deepEqual(plan.memi, { from: '0.4.0', to: '0.9.0', needsInstaller: null });
+  assert.deepEqual(plan.modules.map((x) => `${x.id} ${x.from}->${x.to}`).sort(), ['faulty 0.1.0->null', 'greet null->0.1.0', 'hello 1.2.0->1.3.0']);
+  assert.ok(plan.files.some((f) => f.rel === 'memi-tray.exe') && plan.files.some((f) => f.rel === 'app/package.json'));
+  assert.ok(!plan.files.some((f) => f.rel === 'modules/hello/index.js')); // unchanged: not downloaded
+  assert.ok(plan.remove.includes('app/src/stale.js') && plan.remove.includes('modules/faulty/index.js'));
+  assert.equal(plan.restart, 'child');
+  assert.equal(plan.blocked, null);
+
+  // A file that changed after signing: refused before anything is touched.
+  fs.writeFileSync(path.join(prod, 'memi', 'memi-tray.exe'), 'tampered');
+  await assert.rejects(U.applyUpdate(plan, { root, source: prod }), /memi-tray\.exe does not match the manifest/);
+  assert.deepEqual(snapshot(root), before);
+  fs.writeFileSync(path.join(prod, 'memi', 'memi-tray.exe'), 'new tray');
+
+  const res = await U.applyUpdate(plan, { root, source: prod });
+  assert.equal(res.applied, true);
+  assert.equal(fs.readFileSync(path.join(root, 'memi-tray.exe'), 'utf8'), 'new tray');
+  assert.equal(fs.readFileSync(path.join(root, '.update', 'previous', 'memi-tray.exe'), 'utf8'), 'old tray');
+  assert.ok(!fs.existsSync(path.join(root, 'app', 'src', 'stale.js')) && !fs.existsSync(path.join(root, 'modules', 'faulty')));
+  assert.equal(U.localVersions(root).memi, '0.9.0');
+  assert.equal(U.planUpdate(await read(), { root }).upToDate, true);
+  assert.deepEqual(fs.readdirSync(path.join(root, '.update')).sort(), ['journal.json', 'previous']);
+
+  // Older, needs-installer and failed-before updates are not applied.
+  assert.equal(U.planUpdate({ ...m, memi: { ...m.memi, version: '0.5.0' } }, { root }).blocked, 'downgrade');
+  assert.equal(U.planUpdate({ ...m, memi: { ...m.memi, needsInstaller: '1.0.0' } }, { root }).blocked, 'installer');
+  assert.equal(U.planUpdate(m, { root, state: { skip: [m.published] } }).blocked, 'failed-before');
+
+  // Rollback puts back exactly what was there.
+  U.rollback(root);
+  assert.deepEqual(snapshot(root), before);
+  assert.throws(() => U.rollback(root), /already rolled back/);
+
+  // A signed manifest with a path that leaves the install folder is refused.
+  publish({ ...m, memi: { ...m.memi, files: { ...m.memi.files, '../evil.txt': m.memi.files['memi-tray.exe'] } } });
+  await assert.rejects(read(), /unsafe path/);
+  assert.equal(U.restartKind(['modules/hello/index.js']), 'child');
+  assert.equal(U.restartKind(['memi-tray.exe']), 'none');
+  assert.equal(U.restartKind(['node/node.exe', 'app/bin/amem.js']), 'service');
+});
+
+test('supervisor: runs serve, takes update-check requests, rate-limits them', async () => {
+  const { spawn, execFileSync: run } = await import('node:child_process');
+  const port = 47911;
+  const state = fs.mkdtempSync(path.join(HOME, 'state-'));
+  const sup = spawn(process.execPath, ['--no-warnings', path.join(ROOT, 'bin/amem.js'), 'supervise'], {
+    env: { ...process.env, AMEM_PORT: String(port), MEMI_STATE_DIR: state }, stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let outText = '';
+  sup.stdout.on('data', (d) => { outText += d; });
+  try {
+    const { waitHealthy } = await import('../src/update.js');
+    assert.ok(await waitHealthy(JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version, { host: '127.0.0.1', port, timeoutMs: 20e3 }));
+    assert.equal((await req(port, 'POST', '/update/check', { body: {} })).status, 202);
+    assert.equal((await req(port, 'POST', '/update/check', { body: {} })).status, 429);
+    let st = {};
+    for (let i = 0; i < 20 && !st.lastResult; i++) { await new Promise((r) => setTimeout(r, 250)); try { st = JSON.parse(fs.readFileSync(path.join(state, 'update.json'), 'utf8')); } catch { /* not yet */ } }
+    assert.equal(st.lastResult, 'not-installed'); // a source checkout never updates itself
+    assert.match(outText, /supervising serve/);
+  } finally {
+    // The supervisor and its serve child, as a tree.
+    if (process.platform === 'win32') { try { run('taskkill', ['/pid', String(sup.pid), '/T', '/F'], { stdio: 'ignore' }); } catch { /* gone */ } } else sup.kill();
+  }
+  // A plain `serve` (not supervised) refuses the request.
+  const plain = 47912; servers.push(startServer(plain));
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal((await req(plain, 'POST', '/update/check', { body: {} })).status, 409);
+});
+
+test('publish prod: every changed part needs a higher version and a CHANGELOG entry', async () => {
+  const { publishDiff, keyModuleText } = await import('../scripts/publish.mjs');
+  const f = (h) => ({ 'app/x.js': { sha256: h.repeat(64), size: 1 } });
+  const man = (memiV, memiH, mods = {}) => ({ memi: { version: memiV, files: f(memiH) }, modules: Object.fromEntries(Object.entries(mods).map(([id, [v, h, r]]) => [id, { version: v, files: f(h), ...(r ? { memi: r } : {}) }])) });
+  const log = '# Changelog\n\n## 0.6.0 - 2026-12-02\n\n- x\n';
+  const prev = man('0.5.0', 'a', { hello: ['1.0.0', 'b'] });
+
+  assert.equal(publishDiff(prev, man('0.5.0', 'a', { hello: ['1.0.0', 'b'] }), { changelog: log }).nothing, true);
+  const ok = publishDiff(prev, man('0.6.0', 'c', { hello: ['1.1.0', 'd'], greet: ['0.1.0', 'e'] }), { changelog: log, moduleChangelogs: { hello: '## 1.1.0\n', greet: '## 0.1.0\n' } });
+  assert.deepEqual(ok.memi, { from: '0.5.0', to: '0.6.0' });
+  assert.deepEqual(ok.modules, [{ id: 'hello', from: '1.0.0', to: '1.1.0' }, { id: 'greet', from: null, to: '0.1.0' }]);
+  // Only a module changed: Memi needs neither a new version nor a CHANGELOG entry.
+  assert.equal(publishDiff(prev, man('0.5.0', 'a', { hello: ['1.0.1', 'z'] }), { moduleChangelogs: { hello: '## 1.0.1 - today' } }).memiChanged, false);
+  assert.deepEqual(publishDiff(prev, man('0.5.0', 'a'), {}).modules, [{ id: 'hello', from: '1.0.0', to: null }]);
+
+  assert.throws(() => publishDiff(prev, man('0.5.0', 'c'), { changelog: log }), /Memi files changed but version 0\.5\.0 is not higher/);
+  assert.throws(() => publishDiff(prev, man('0.6.1', 'c'), { changelog: log }), /CHANGELOG\.md has no "## 0\.6\.1" section/);
+  assert.throws(() => publishDiff(prev, man('0.5.0', 'a', { hello: ['1.0.0', 'z'] }), { moduleChangelogs: { hello: '## 1.0.0' } }), /module hello changed but version 1\.0\.0 is not higher/);
+  assert.throws(() => publishDiff(prev, man('0.5.0', 'a', { hello: ['1.0.1', 'z'] }), {}), /modules\/hello\/CHANGELOG\.md has no "## 1\.0\.1"/);
+  const { satisfies } = await import('../src/module-manifest.js');
+  assert.throws(() => publishDiff(prev, man('0.5.0', 'a', { hello: ['1.0.1', 'z', '>=0.6.0'] }), { moduleChangelogs: { hello: '## 1.0.1' }, satisfies }), /needs Memi >=0\.6\.0/);
+  assert.equal(publishDiff(null, man('0.5.0', 'a'), { changelog: '## 0.5.0' }).memi.from, null); // first publish
+
+  // keygen writes a key module that update.js can use.
+  const crypto = await import('node:crypto');
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519', { publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } });
+  const file = path.join(HOME, 'update-key.mjs');
+  fs.writeFileSync(file, keyModuleText(publicKey));
+  const { PUBLIC_KEY } = await import(`file:///${file.replace(/\\/g, '/')}`);
+  const U = await import('../src/update.js');
+  assert.ok(U.verifyManifest('{"a":1}', U.signManifest('{"a":1}', privateKey), PUBLIC_KEY));
 });

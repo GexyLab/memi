@@ -17,13 +17,14 @@ async function main() {
   const h = JSON.parse(raw || '{}');
   const { open } = await import('../db.js');
   const { apiRecall, apiRecord } = await import('../api.js');
+  await (await import('../modules.js')).loadModules();
   const db = open();
   const ev = h.hook_event_name;
   const sub = h.agent_type ? `/${h.agent_type}` : '';
   const who = { agent: `claude-code${sub}`, family: 'claude' };
   // Subagents have their own context: keep their dedupe apart from the main session's.
   const session = h.session_id ? `cc:${h.session_id}${h.agent_id ? ':' + h.agent_id : ''}` : null;
-  const base = { cwd: h.cwd, session };
+  const base = { cwd: h.cwd, session, transcript: h.transcript_path || null };
 
   if (ev === 'SessionStart') {
     // Context was reset (compact/clear) or is new: everything may be shown again.

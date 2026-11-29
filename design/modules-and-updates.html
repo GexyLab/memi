@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Memi — moduli, aggiornamenti online e pubblicazione — proposta</title>
+<style>
+  :root { --brand:#4B57D6; --green:#22A55B; --amber:#E89A1E; --red:#C8443A; --line:#e3e5ea; --muted:#5d6470; --bg:#f4f5f8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.55 "Segoe UI", system-ui, sans-serif; color:#1d2129; background:var(--bg); }
+  main { max-width:1000px; margin:0 auto; padding:32px 24px 64px; }
+  h1 { font-size:26px; margin:0 0 4px; } h2 { font-size:19px; margin:38px 0 10px; } h3 { font-size:15px; margin:0 0 6px; }
+  .lead { color:var(--muted); margin:0 0 20px; max-width:800px; }
+  code { font:12.5px Consolas, monospace; background:#e9ebf0; padding:1px 5px; border-radius:4px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:14px 18px; margin:0 0 12px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  pre { margin:8px 0 0; padding:10px 12px; background:#1f2330; color:#e7e9f0; border-radius:6px; font:12.5px/1.5 Consolas, monospace; white-space:pre-wrap; }
+  pre .c { color:#8b93a7; } pre .k { color:#9fb0ff; } pre .g { color:#8fdca8; }
+  .flow { display:flex; gap:8px; align-items:stretch; flex-wrap:wrap; margin-bottom:6px; }
+  .step { flex:1 1 140px; background:#fff; border:1px solid var(--line); border-radius:8px; padding:10px 12px; font-size:13px; }
+  .step b { display:block; color:var(--brand); margin-bottom:2px; }
+  .arrow { align-self:center; color:var(--muted); }
+  table { border-collapse:collapse; width:100%; font-size:13px; background:#fff; }
+  th, td { border:1px solid var(--line); padding:6px 9px; text-align:left; vertical-align:top; }
+  th { background:#f6f7f9; }
+  .dec { background:#fff; border:1px solid var(--line); border-radius:8px; padding:14px 18px; margin:0 0 12px; }
+  .dec h3 b { display:inline-block; min-width:26px; height:26px; line-height:26px; text-align:center; border-radius:50%; background:var(--brand); color:#fff; margin-right:8px; font-size:13px; }
+  .dec ul { margin:6px 0; padding-left:20px; }
+  .rec { border-left:3px solid var(--green); padding:4px 10px; background:#f1faf4; margin-top:8px; }
+  .rec::before { content:"Consiglio: "; font-weight:600; color:#1b7f45; }
+  .warn { border-left:3px solid var(--amber); padding:6px 12px; background:#fff8ec; margin:10px 0; }
+  .win { background:#fff; border:1px solid #c9ccd3; border-radius:8px; box-shadow:0 8px 28px rgba(20,25,40,.14); overflow:hidden; font-size:13px; }
+  .win .tabs { display:flex; gap:2px; padding:6px 12px 0; background:#f3f3f3; border-bottom:1px solid var(--line); }
+  .win .tab { padding:6px 14px; border:1px solid transparent; border-bottom:none; border-radius:6px 6px 0 0; }
+  .win .tab.on { background:#fff; border-color:var(--line); margin-bottom:-1px; font-weight:600; }
+  .win .body { padding:12px 16px; }
+  .btn { display:inline-block; padding:3px 12px; border:1px solid #b9bdc6; border-radius:4px; background:#fdfdfd; font-size:12.5px; }
+  .btn.pri { background:var(--brand); border-color:var(--brand); color:#fff; }
+  .pill { font-size:11px; padding:0 7px; border-radius:9px; background:#e7f6ec; color:#1b7f45; }
+  .pill.up { background:#fff1dc; color:#9a5b00; }
+  .sw { display:inline-block; width:30px; height:16px; border-radius:8px; background:var(--brand); position:relative; vertical-align:-3px; }
+  .sw::after { content:""; position:absolute; right:2px; top:2px; width:12px; height:12px; border-radius:50%; background:#fff; }
+  .sw.off { background:#c3c7cf; } .sw.off::after { right:auto; left:2px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Moduli, aggiornamenti online e pubblicazione</h1>
+<p class="lead">Tre cose che lavorano insieme. <b>I moduli</b>: parti di Memi che si attivano, si disattivano e si
+aggiornano da sole. Il primo modulo è quello delle richieste più leggere (brief, passaggi di consegne, avvisi).
+<b>Gli aggiornamenti online</b>: Memi e i moduli si aggiornano dal branch <code>production</code> di GitHub, senza
+reinstallare. <b>La pubblicazione</b>: in chat scrivi «pubblica dev» per mandare il lavoro su <code>development</code>,
+«pubblica prod» (o «pubblica production») per renderlo disponibile a chi ha Memi installato.</p>
+
+<p class="warn"><b>Decisioni finali (2026-11-29):</b> nel brief <a href="modules-and-updates.md">modules-and-updates.md</a>.
+Rispetto ai consigli qui sotto cambiano la 3 (si aggiorna tutto online), la 4 (il servizio aggiorna sé stesso) e la 5
+(aggiornamenti automatici all'avvio, una volta al giorno e all'apertura della finestra, oppure manuali).</p>
+
+<p class="warn">La proposta precedente (<a href="request-shaping.html">richieste più leggere</a>) resta valida con i
+consigli che hai accettato. Cambia una cosa: diventa il modulo <code>request-shaping</code>, e le sue impostazioni
+passano da <code>shape.*</code> a <code>modules.request-shaping.*</code>. Le sue decisioni 7 (finestra) e 8 (fasi di
+lavoro) sono sostituite dalle decisioni 9 e 12 qui sotto.</p>
+
+<h2>1 · I due branch</h2>
+<div class="grid2">
+<div class="card">
+<h3><code>development</code> — i sorgenti</h3>
+È il <code>main</code> di oggi: codice, test, installer, proposte. I moduli hanno la loro cartella.
+<pre>development/
+  bin/  src/  test/  packaging/  design/
+  <span class="g">modules/</span>
+    <span class="g">request-shaping/</span>
+      module.json   index.js   test/
+      README.md     README.it.md
+  scripts/publish.mjs     <span class="c">← «pubblica dev» / «pubblica prod»</span>
+  .github/workflows/test.yml  release.yml</pre>
+</div>
+<div class="card">
+<h3><code>production</code> — quello che si installa</h3>
+Generato da «pubblica prod», mai modificato a mano. Contiene solo i file da distribuire e un manifesto firmato.
+<pre>production/
+  manifest.json       <span class="c">← versioni + SHA-256 di ogni file</span>
+  manifest.sig        <span class="c">← firma (decisione 6)</span>
+  <span class="g">memi/</span>              <span class="c">← = C:\Program Files\Memi\app</span>
+    bin/  src/  package.json  LICENSE
+    README.md  README.it.md  CHANGELOG.md
+  <span class="g">modules/</span>
+    <span class="g">request-shaping/</span>  module.json  index.js  README…</pre>
+</div>
+</div>
+<pre><span class="c">// manifest.json (esempio)</span>
+{ "published": "2026-12-02T10:14:00Z",
+  "memi":    { "version": "0.5.0", "needsInstaller": "0.5.0",
+               "files": { "src/config.js": "9c1e…", "bin/amem.js": "41a0…" } },
+  "modules": { "request-shaping": { "version": "0.1.0", "memi": ">=0.5.0",
+               "files": { "module.json": "e77b…", "index.js": "0d93…" } } } }</pre>
+<p><code>needsInstaller</code> dice da quale versione dell'installer serve partire. Se quella installata è più vecchia,
+l'aggiornamento online non si applica e la finestra propone di scaricare l'installer (decisione 3).</p>
+
+<h2>2 · I moduli</h2>
+<div class="grid2">
+<div class="card">
+<h3>Com'è fatto un modulo</h3>
+<pre><span class="c">// module.json</span>
+{ "id": "request-shaping", "version": "0.1.0", "memi": ">=0.5.0",
+  "name": { "en": "Request shaping", "it": "Richieste più leggere",
+            "zh": "…", "ru": "…" },
+  "enabledByDefault": true,
+  "settings": {
+    "broadNudge":    { "type": "boolean", "default": true,
+                       "label": { "it": "Avviso sulle richieste ampie", … } },
+    "contextNudgeK": { "type": "number", "default": 120, "min": 0, … } } }
+
+<span class="c">// index.js</span>
+export default {
+  migrate(db) { … },                  <span class="c">// proprie tabelle: m_request_shaping_*</span>
+  recall(ctx, settings) { … },        <span class="c">// righe aggiunte a sessione / messaggio / azione</span>
+  commands: { brief, handoff },       <span class="c">// amem brief …, amem handoff …</span>
+  mcpTools: [ memory_brief, memory_handoff ],
+};</pre>
+</div>
+<div class="card">
+<h3>Cosa può fare, e dove sta</h3>
+<ul>
+<li><b>Installato</b> in <code>C:\Program Files\Memi\modules\&lt;id&gt;</code>, per tutto il computer, dallo stesso sistema di aggiornamento.</li>
+<li><b>Attivo o no</b>: impostazione personale <code>modules.&lt;id&gt;.enabled</code> in <code>settings.json</code>.
+Il servizio la applica da solo, senza riavvio, come le altre impostazioni personali.</li>
+<li><b>Le sue impostazioni</b> le dichiara il modulo stesso, con nome e limiti nelle quattro lingue. Memi le valida e
+la finestra le mostra senza codice nuovo nella finestra.</li>
+<li><b>Può</b> aggiungere testo nei momenti in cui Memi parla all'assistente, comandi <code>amem</code>, strumenti MCP
+e tabelle sue nel database.</li>
+<li><b>Se si rompe</b>, un errore del modulo viene registrato e il modulo saltato: Memi e gli hook non si fermano mai.</li>
+<li>Memi ha ancora tutte le funzioni di oggi senza moduli. Il nucleo non diventa un modulo.</li>
+</ul>
+</div>
+</div>
+
+<h2>3 · Gli aggiornamenti online</h2>
+<div class="flow">
+  <div class="step"><b>1 · Controllo</b>Legge <code>manifest.json</code> da <code>production</code>: una sola richiesta, nessun dato inviato.</div>
+  <div class="arrow">→</div>
+  <div class="step"><b>2 · Scelta</b>La finestra mostra cosa c'è di nuovo (Memi, moduli, novità) e tu premi <i>Aggiorna</i>.</div>
+  <div class="arrow">→</div>
+  <div class="step"><b>3 · Download</b>Scarica solo i file cambiati e verifica firma e SHA-256 di ognuno.</div>
+  <div class="arrow">→</div>
+  <div class="step"><b>4 · Applica</b>Una richiesta di autorizzazione di Windows; tiene la versione precedente; sostituisce i file; riavvia il servizio.</div>
+  <div class="arrow">→</div>
+  <div class="step"><b>5 · Verifica</b>Il servizio risponde con la nuova versione? Se no, torna da solo alla precedente.</div>
+</div>
+<table>
+<tr><th>Si aggiorna online</th><th>Serve l'installer</th></tr>
+<tr><td>Il codice di Memi (<code>app\</code>: servizio, CLI, hook, MCP, proxy) e i moduli</td>
+<td>Node.js incluso, il wrapper del servizio, la finestra e l'icona (<code>memi-tray.exe</code>), collegamenti, permessi.
+Quando una nuova versione li tocca, «pubblica prod» rilascia anche l'installer e il manifesto lo segnala.</td></tr>
+</table>
+<p class="warn">La versione 0.4.0 installata oggi non ha ancora l'aggiornamento online: per averlo, la 0.5.0 va installata
+una volta con l'installer. Gli hook di Claude Code non cambiano percorso: puntano sempre a
+<code>C:\Program Files\Memi\app\…</code>.</p>
+
+<h2>4 · Pubblicare</h2>
+<div class="grid2">
+<div class="card">
+<h3>«pubblica dev»</h3>
+<ol>
+<li>Esegue i test (Memi e moduli).</li>
+<li>Commit delle sole modifiche di questa sessione, con identità controllata.</li>
+<li>Push su <code>development</code>; su GitHub parte il workflow di test.</li>
+</ol>
+Non tocca chi ha Memi installato.
+</div>
+<div class="card">
+<h3>«pubblica prod» · «pubblica production»</h3>
+<ol>
+<li>Controlla: <code>development</code> pubblicato e test di GitHub verdi.</li>
+<li>Confronta con <code>production</code>: ogni parte cambiata deve avere una versione nuova e una voce di CHANGELOG, altrimenti si ferma e lo dice.</li>
+<li>Mostra il riepilogo (decisione 11) e costruisce <code>memi/</code>, <code>modules/</code> e il manifesto firmato.</li>
+<li>Commit e push su <code>production</code>.</li>
+<li>Se è cambiata la versione di Memi: tag <code>vX.Y.Z</code>, e il workflow pubblica anche l'installer.</li>
+</ol>
+</div>
+</div>
+<p>I due comandi sono <code>node scripts/publish.mjs dev|prod</code>, quindi li possono usare anche un'altra IA o tu da
+terminale. In chat li riconosco grazie a una regola di Memi che salvo quando dai il via.</p>
+
+<h2>5 · Nella finestra</h2>
+<div class="win">
+  <div class="tabs"><div class="tab">Impostazioni</div><div class="tab">Memoria</div><div class="tab on">Moduli</div><div class="tab">Sincronizzazione cloud</div><div class="tab">Informazioni</div></div>
+  <div class="body">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+      <div><b>Memi 0.5.0</b> · ultimo controllo: oggi 09:12 &nbsp;<span class="pill up">0.5.1 disponibile</span></div>
+      <div><span class="btn">Controlla ora</span> <span class="btn pri">Aggiorna tutto</span></div>
+    </div>
+    <table>
+      <tr><th style="width:36px">Attivo</th><th>Modulo</th><th>Versione</th><th>Stato</th><th></th></tr>
+      <tr><td><span class="sw"></span></td><td><b>Richieste più leggere</b><br><span style="color:#5d6470">Brief per fasi, passaggi di consegne, avvisi su richieste ampie e contesto</span></td><td>0.1.0</td><td><span class="pill up">0.2.0 disponibile</span></td><td><span class="btn">Impostazioni…</span></td></tr>
+      <tr><td><span class="sw off"></span></td><td><b>(modulo futuro)</b><br><span style="color:#5d6470">disponibile su production, non installato</span></td><td>—</td><td>non installato</td><td><span class="btn">Installa</span></td></tr>
+    </table>
+    <div style="margin-top:10px;color:#5d6470">Le impostazioni di ogni modulo si aprono in una finestra generata da ciò che il modulo dichiara. <span class="btn">Torna alla versione precedente</span></div>
+  </div>
+</div>
+
+<h2>Decisioni aperte</h2>
+
+<div class="dec"><h3><b>1</b>Il branch <code>main</code></h3>
+<ul><li><b>A</b> — eliminarlo: <code>development</code> è già il predefinito su GitHub; la copia locale passa a <code>development</code>.</li>
+<li><b>B</b> — tenerlo come copia di <code>development</code>.</li></ul>
+<div class="rec">A. Due branch con ruoli chiari, nessun terzo che diverge senza che nessuno se ne accorga.</div></div>
+
+<div class="dec"><h3><b>2</b>Cosa contiene <code>production</code></h3>
+<ul><li><b>A</b> — solo i file da distribuire (<code>memi/</code>, <code>modules/</code>, manifesto firmato), generati da «pubblica prod».</li>
+<li><b>B</b> — una copia completa di <code>development</code> più le cartelle da distribuire.</li></ul>
+<div class="rec">A. Gli aggiornamenti leggono poco e solo ciò che serve; nessuno modifica <code>production</code> a mano.</div></div>
+
+<div class="dec"><h3><b>3</b>Cosa si aggiorna online</h3>
+<ul><li><b>A</b> — il codice di Memi (<code>app\</code>) e i moduli; Node.js, servizio e finestra solo con l'installer.</li>
+<li><b>B</b> — anche <code>memi-tray.exe</code> (finestra e icona).</li></ul>
+<div class="rec">A. Sostituire un programma in uso in ogni sessione utente è fragile; dalla 0.5.0 la finestra mostra le impostazioni dei moduli da sola, quindi cambierà di rado.</div></div>
+
+<div class="dec"><h3><b>4</b>Chi applica l'aggiornamento</h3>
+<ul><li><b>A</b> — la finestra, con una richiesta di autorizzazione di Windows a ogni aggiornamento.</li>
+<li><b>B</b> — il servizio da solo, senza chiedere: va dato al suo account il permesso di scrivere sul proprio codice.</li></ul>
+<div class="rec">A. Il servizio resta senza permesso di modificare il proprio codice (privilegi minimi), e sei sempre tu a decidere quando cambia.</div></div>
+
+<div class="dec"><h3><b>5</b>Quando controlla</h3>
+<ul><li><b>A</b> — una volta al giorno, dall'icona: legge solo il manifesto e, se c'è qualcosa, mostra una notifica; installa solo quando premi <i>Aggiorna</i>. Si può spegnere.</li>
+<li><b>B</b> — solo quando premi <i>Controlla ora</i>, come oggi.</li></ul>
+<div class="rec">A. Senza un controllo periodico gli aggiornamenti restano invisibili; la richiesta non invia dati, e l'installazione resta una tua scelta.</div></div>
+
+<div class="dec"><h3><b>6</b>Sicurezza degli aggiornamenti</h3>
+<ul><li><b>A</b> — firma: «pubblica prod» firma il manifesto con una chiave privata che sta solo sul tuo PC (fuori dal repo); Memi contiene la chiave pubblica e rifiuta tutto ciò che non torna. In più, SHA-256 di ogni file.</li>
+<li><b>B</b> — solo HTTPS e SHA-256 dal manifesto.</li></ul>
+<div class="rec">A. Il codice aggiornato gira a ogni messaggio a ogni IA: con la sola B basterebbe entrare nell'account GitHub per distribuire codice. Con la firma servirebbe anche il tuo PC. Senza dipendenze: Node verifica le firme da sé.</div></div>
+
+<div class="dec"><h3><b>7</b>Attivare e disattivare i moduli</h3>
+<ul><li><b>A</b> — installazione per tutto il computer; attivazione per ogni utente (<code>settings.json</code>), con il valore iniziale dal modulo.</li>
+<li><b>B</b> — attivazione per tutto il computer (con autorizzazione di amministratore).</li></ul>
+<div class="rec">A. È una preferenza su come l'assistente lavora con te, come le altre impostazioni personali, e si applica senza riavvio.</div></div>
+
+<div class="dec"><h3><b>8</b>Quali moduli si possono installare</h3>
+<ul><li><b>A</b> — solo quelli ufficiali, pubblicati e firmati in <code>production</code> di GexyLab/memi.</li>
+<li><b>B</b> — anche moduli di altri, da altri repo o cartelle.</li></ul>
+<div class="rec">A per ora. Un modulo gira con tutti i permessi di Memi (nessun isolamento); i moduli di terzi richiedono un loro progetto di sicurezza.</div></div>
+
+<div class="dec"><h3><b>9</b>La finestra</h3>
+<ul><li><b>A</b> — nuova scheda <i>Moduli</i> (elenco, attivo sì o no, versione, aggiornamenti, impostazioni generate dal modulo, ritorno alla versione precedente); <i>Informazioni</i> usa lo stesso controllo.</li>
+<li><b>B</b> — aggiornamenti e moduli dentro <i>Informazioni</i>.</li></ul>
+<div class="rec">A, come nel disegno sopra.</div></div>
+
+<div class="dec"><h3><b>10</b>Ritorno alla versione precedente</h3>
+<div class="rec">Tenere sempre una copia della versione precedente di Memi e di ogni modulo. Ritorno automatico se dopo l'aggiornamento il servizio non risponde con la nuova versione entro 30 secondi, e pulsante <i>Torna alla versione precedente</i>.</div></div>
+
+<div class="dec"><h3><b>11</b>Conferma prima di «pubblica prod»</h3>
+<ul><li><b>A</b> — «pubblica dev» procede senza chiedere; «pubblica prod» mostra il riepilogo (cosa cambia, versioni, voci di CHANGELOG, se serve l'installer) e chiede un ultimo sì.</li>
+<li><b>B</b> — anche «pubblica prod» procede subito.</li></ul>
+<div class="rec">A. «pubblica prod» arriva su ogni computer con Memi installato e non si ritira con un commit: un riepilogo in più costa pochi secondi.</div></div>
+
+<div class="dec"><h3><b>12</b>Ordine del lavoro</h3>
+<div class="rec">Tre fasi, ognuna nella sua sessione con il suo brief:
+(1) sistema dei moduli e aggiornamento online nel codice, <code>scripts/publish.mjs</code>, workflow di test su <code>development</code>, scheda <i>Moduli</i> → installer <b>Memi 0.5.0</b>;
+(2) modulo <code>request-shaping</code> con brief e passaggi di consegne → <b>0.1.0</b>, pubblicato con il primo «pubblica prod»;
+(3) i due avvisi → <b>0.2.0</b>, che è anche la prova reale di un aggiornamento online di un modulo.
+README in inglese e italiano per Memi e per ogni modulo.</div></div>
+
+</main>
+</body>
+</html>

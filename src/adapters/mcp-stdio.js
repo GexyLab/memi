@@ -3,6 +3,7 @@
 process.removeAllListeners('warning');
 const { handleRpc } = await import('../mcp.js');
 const { localWho } = await import('../who.js');
+try { await (await import('../modules.js')).loadModules(); } catch { /* invalid settings: run without modules */ }
 const who = localWho();
 let buf = '';
 process.stdin.setEncoding('utf8');

@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { moduleSchemas, checkValue } from './module-manifest.js';
 
 export const DEFAULTS = {
   dataDir: '~/.memi',
@@ -28,9 +29,14 @@ export const DEFAULTS = {
   },
   learn: { mergeSimilarity: 0.75 },
   diary: { retentionDays: 60, digestNotice: 8 },
+  updates: {
+    mode: 'auto',          // auto: check and install at start, every checkHours and when the Memi window opens; manual: only on request
+    source: 'https://raw.githubusercontent.com/GexyLab/memi/production/', // signed production branch (or a local folder)
+    checkHours: 24,
+  },
 };
 
-export const PERSONAL = ['identity', 'recall', 'learn', 'diary'];
+export const PERSONAL = ['identity', 'recall', 'learn', 'diary', 'modules'];
 export const EVENTS = ['session', 'subagent', 'prompt', 'tool', 'query', 'proxy'];
 export const USER_SETTINGS = 'settings.json';
 const LEGACY_HOME = '.agent-memory'; // data folder name before 0.4.0
@@ -75,6 +81,35 @@ function merge(base, user, where, errors, shape = base) {
   return out;
 }
 
+// The "modules" group: { "<id>": { "enabled": bool, "<setting>": value } }, checked against each module's module.json.
+// A module that is not installed (or not usable) is ignored, so removing a module never breaks the settings.
+function moduleDefaults(schemas) {
+  return Object.fromEntries(Object.entries(schemas).map(([id, s]) =>
+    [id, { enabled: s.enabledByDefault, ...Object.fromEntries(Object.entries(s.settings).map(([k, d]) => [k, d.default])) }]));
+}
+
+function mergeModules(base, user, errors, schemas) {
+  if (user === undefined) return base;
+  if (!isPlain(user)) { errors.push('"modules" must be an object'); return base; }
+  const out = { ...base };
+  for (const [id, v] of Object.entries(user)) {
+    if (isNote(id) || !schemas[id]) continue;
+    if (!isPlain(v)) { errors.push(`"modules.${id}" must be an object`); continue; }
+    const m = { ...out[id] };
+    for (const [k, val] of Object.entries(v)) {
+      if (isNote(k)) continue;
+      const at = `modules.${id}.${k}`;
+      if (k === 'enabled') { if (typeof val === 'boolean') m.enabled = val; else errors.push(`"${at}" must be true or false`); continue; }
+      const decl = schemas[id].settings[k];
+      if (!decl) { errors.push(`unknown setting "${at}"`); continue; }
+      const e = checkValue(decl, val);
+      if (e) errors.push(`"${at}" ${e}`); else m[k] = val;
+    }
+    out[id] = m;
+  }
+  return out;
+}
+
 export function expandPath(p, env = process.env) {
   return path.resolve(String(p)
     .replace(/%([^%]+)%/g, (m, name) => env[name] ?? env[Object.keys(env).find((x) => x.toLowerCase() === name.toLowerCase())] ?? m)
@@ -95,7 +130,10 @@ export function loadConfig(env = process.env, over = {}) {
   const file = configPath(env);
   const errors = [];
   const machine = over.machine || (file ? readJsonFile(file) : {});
-  let c = merge(DEFAULTS, machine, '', errors);
+  const schemas = moduleSchemas(env);
+  const { modules: machineModules, ...machineRest } = machine;
+  let c = merge(DEFAULTS, machineRest, '', errors);
+  c.modules = mergeModules(moduleDefaults(schemas), machineModules, errors, schemas);
   if (env.AMEM_HOME) c.dataDir = expandPath(env.AMEM_HOME, env);
   else c.dataDir = 'dataDir' in machine ? expandPath(c.dataDir, env) : defaultDataDir();
 
@@ -105,7 +143,8 @@ export function loadConfig(env = process.env, over = {}) {
   for (const k of Object.keys(personal)) {
     if (!isNote(k) && !PERSONAL.includes(k)) perrors.push(`"${k}" is a computer setting: set it in ${file || machinePath(env)}`);
   }
-  c = merge(c, Object.fromEntries(Object.entries(personal).filter(([k]) => PERSONAL.includes(k))), '', perrors, DEFAULTS);
+  c = merge(c, Object.fromEntries(Object.entries(personal).filter(([k]) => PERSONAL.includes(k) && k !== 'modules')), '', perrors, DEFAULTS);
+  c.modules = mergeModules(c.modules, personal.modules, perrors, schemas);
   errors.push(...perrors.map((e) => `${e} (in ${userFile})`));
   if (env.AMEM_PORT) c.server = { ...c.server, port: Number(env.AMEM_PORT) };
 
@@ -119,6 +158,9 @@ export function loadConfig(env = process.env, over = {}) {
   if (!(c.learn.mergeSimilarity > 0 && c.learn.mergeSimilarity <= 1)) errors.push('"learn.mergeSimilarity" must be > 0 and <= 1');
   if (!(c.diary.retentionDays >= 1)) errors.push('"diary.retentionDays" must be >= 1');
   if (!(c.diary.digestNotice >= 1)) errors.push('"diary.digestNotice" must be >= 1');
+  if (!['auto', 'manual'].includes(c.updates.mode)) errors.push('"updates.mode" must be "auto" or "manual"');
+  if (!c.updates.source.trim()) errors.push('"updates.source" must not be empty');
+  if (!(c.updates.checkHours >= 1)) errors.push('"updates.checkHours" must be >= 1');
   for (const [group, vals] of Object.entries(c.recall)) {
     for (const [ev, v] of Object.entries(vals)) if (!(v >= 0)) errors.push(`"recall.${group}.${ev}" must be >= 0`);
   }
@@ -135,6 +177,14 @@ export function isLoopback(host) {
 // "server.port", "recall.budget.tool"…: must name a setting (a leaf) of the defaults; a group only to remove it.
 function checkKey(key, group = false) {
   const parts = String(key).split('.');
+  if (parts[0] === 'modules') {
+    const schemas = moduleSchemas();
+    if (parts.length > 3) throw new Error(`unknown setting "${key}"`);
+    if (parts.length > 1 && !schemas[parts[1]]) throw new Error(`unknown module "${parts[1]}" (amem modules lists the installed ones)`);
+    if (parts.length === 3 && parts[2] !== 'enabled' && !schemas[parts[1]].settings[parts[2]]) throw new Error(`unknown setting "${key}"`);
+    if (parts.length < 3 && !group) throw new Error(`"${key}" is a group: name one of its settings`);
+    return parts;
+  }
   let shape = DEFAULTS;
   for (let i = 0; i < parts.length; i++) {
     const k = parts[i];

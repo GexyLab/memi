@@ -7,6 +7,7 @@ import { projectKey, currentOs } from './context.js';
 import { open, HOME } from './db.js';
 import { config } from './config.js';
 import { VERSION } from './version.js';
+import { moduleRecall, listModules } from './modules.js';
 
 export function ctxFrom(input, who) {
   return {
@@ -18,6 +19,7 @@ export function ctxFrom(input, who) {
     prompt: input.prompt, query: input.query,
     tool: input.tool, command: input.command, paths: input.paths || [],
     budget: input.budget, maxItems: input.maxItems, dryRun: input.dryRun,
+    cwd: input.cwd || null, transcript: input.transcript || null,
   };
 }
 
@@ -29,6 +31,8 @@ export function apiRecall(input, who) {
     const p = pendingCount();
     if (p >= config().diary.digestNotice) text += `\n- (${p} raw events wait for consolidation: at a natural pause run \`amem digest\` and turn real lessons into rules)`;
   }
+  const extra = moduleRecall(ctx);
+  if (extra) text = text ? `${text}\n${extra}` : extra;
   return { text, project: ctx.project, items: items.map((i) => ({ id: i.n.id, kind: i.n.kind, score: +i.score.toFixed(3), foreign: i.foreign, line: i.line })) };
 }
 
@@ -99,6 +103,7 @@ export function apiInfo() {
       inactive: q("SELECT COUNT(*) n FROM nodes WHERE status != 'active'"),
       pending: pendingCount(),
       agents: q('SELECT COUNT(*) n FROM agents WHERE revoked = 0'),
+      modules: listModules().filter((m) => m.status === 'ok').length,
     },
   };
 }

@@ -249,6 +249,10 @@ their default.
 | `learn.mergeSimilarity` | `0.75` | Similarity (0-1) above which a new rule merges into an existing one. |
 | `diary.retentionDays` | `60` | Days raw diary events are kept. |
 | `diary.digestNotice` | `8` | Waiting events that trigger the "run amem digest" reminder. |
+| `updates.mode` | `auto` | `auto`: the service checks for updates at start, every `updates.checkHours` hours and when the Memi window opens, and installs them; `manual`: only when asked ([Modules and online updates](#modules-and-online-updates)). |
+| `updates.source` | the `production` branch on GitHub | Where updates come from (an https address or a local folder). Every update must carry Memi's signature wherever it comes from. |
+| `updates.checkHours` | `24` | Hours between two checks. |
+| `modules.<id>.enabled`, `modules.<id>.<setting>` | from the module | A module on or off, and its own settings (personal, like `recall`). |
 
 Environment variables override the file: `AMEM_HOME` (data folder), `AMEM_PORT` (port), `AMEM_AGENT` /
 `AMEM_FAMILY` (identity), `MEMI_CONFIG` (config file).
@@ -263,6 +267,43 @@ yourself, or Memi starts with an empty memory in the new folder.
 names clients use in `allowedHosts`, and a firewall rule. Every request still needs an agent token, but
 traffic is plain HTTP: do it only on a network you trust.
 
+## Modules and online updates
+
+*In the code for the next version (0.5.0): the installed Memi 0.4.0 has neither yet.*
+
+**Modules** are optional parts of Memi that each person turns on or off. A module is a folder with a `module.json`
+(id, version, the Memi versions it works with, name and description in the window's languages, its settings with type,
+default and limits) and an entry file. It can add text when Memi speaks to the assistant (session start, each message,
+before an action, the proxy), `amem` commands, MCP tools and tables of its own. Memi finds modules in
+`C:\Program Files\Memi\modules` (installed) or in `modules/` (source checkout).
+
+```powershell
+amem modules                                  # id, version, on/off, or why it cannot load
+amem modules disable <id>                     # for you only (settings.json); --machine for every user
+amem config set modules.<id>.<setting> <value>
+```
+
+On/off and module settings are personal settings: they apply at once, also in the running service. A module that
+fails to load, or throws, is skipped and logged in `module-errors.log` in the data folder; Memi keeps working. A module
+that is no longer installed never makes the settings invalid.
+
+**Online updates.** Memi and its modules update themselves from the `production` branch of this repository:
+everything in the install folder, including the window, the service wrapper and Node.js. The service checks at start
+(after 2 minutes), every `updates.checkHours` hours and when the Memi window opens, and installs on its own when
+`updates.mode` is `auto` (the default); with `manual` only when asked.
+
+Every update is checked before anything changes: the manifest must carry a valid Ed25519 signature (the public key is
+built into Memi), every downloaded file must match its SHA-256 and size, and a full copy of the new version must pass
+`amem selftest`. Then files are replaced one by one, and the old ones stay in `.update\previous`. If the new version
+does not answer within 60 seconds, the old one is put back and that update is never tried again. Older versions are
+never installed.
+
+```powershell
+amem update             # what an update would change
+amem update apply       # install now (as administrator)
+amem update rollback    # back to the previous version (as administrator)
+amem update status      # last check and its result
+```
 ## Connect your AI clients
 
 Every client has an **identity**: an agent name (e.g. `codex`) and a model **family**. The families are
@@ -420,6 +461,9 @@ instructions. It has no triggers, so it is the weakest option: refresh it now an
 | `amem config set <key> <value> [<key> <value>…] [--user\|--machine]` · `amem config unset <key>… [--user\|--machine]` | change settings (see [Configuration](#configuration)); personal groups go to `settings.json` by default |
 | `amem info [--json]` | version, files, numbers of rules, events and agents |
 | `amem rpc` | JSON bridge used by the Memi window: one request (or an array) on standard input, one JSON answer |
+| `amem modules [--json]` · `amem modules enable\|disable <id> [--machine]` | installed modules · turn one on or off |
+| `amem update [check\|apply\|rollback\|status] [--json] [--no-restart]` | online updates ([Modules and online updates](#modules-and-online-updates)) |
+| `amem selftest [--json]` · `amem supervise` | load settings, modules and update code (run before every update) · what the Windows service runs: keeps `serve` going and applies updates |
 | `amem project` · `amem version` | project key of the current folder · version |
 
 ## HTTP API
@@ -471,6 +515,18 @@ To try the window without installing: build `memi-tray.exe` into a folder that a
 `app` (a link to this repository), set `MEMI_CONFIG` to a throw-away config file and `MEMI_TRAY_ID` to any text (a
 separate icon next to the installed one), then run `memi-tray.exe --open`.
 
+**Publishing** (in chat: «pubblica dev», «pubblica prod»):
+- `node scripts/publish.mjs dev --message "…" <paths…>` runs the tests, commits only those paths and pushes
+  `development`. On GitHub, [`test.yml`](.github/workflows/test.yml) runs the tests and compiles the window.
+- `node scripts/publish.mjs prod` builds the `production` branch from the pushed commit (never from the working tree),
+  with the installer's layout (`build.ps1 -StageOnly`). It checks that the tests on GitHub are green and that every
+  changed part has a higher version and a CHANGELOG entry, then prints a summary. With `--yes` it signs the manifest,
+  pushes `production` and, when Memi's version changed, tags `vX.Y.Z` (the release workflow then builds the
+  installer). Node.js and WinSW are not stored in the branch: the manifest points to the downloads pinned in
+  `packaging/downloads.json`.
+- `node scripts/publish.mjs keygen` creates the signing key once, in `%USERPROFILE%\.memi-publish\` (back it up; it
+  never goes into the repository), and writes the public key into `src/update-key.js`.
+- `.gitattributes` keeps LF line endings everywhere, so the manifest's SHA-256 match the installed files.
 **Releasing:**
 1. Bump `version` in `package.json` and add a `## x.y.z` section to `CHANGELOG.md`.
 2. Commit, then `git tag vx.y.z` and `git push origin main vx.y.z`.

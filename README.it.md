@@ -252,6 +252,10 @@ nome dell'impostazione e il file. Le impostazioni che ometti mantengono il valor
 | `learn.mergeSimilarity` | `0.75` | Somiglianza (0-1) oltre la quale una nuova regola si fonde con una esistente. |
 | `diary.retentionDays` | `60` | Giorni di conservazione degli eventi grezzi del diario. |
 | `diary.digestNotice` | `8` | Eventi in attesa che fanno scattare il promemoria "run amem digest". |
+| `updates.mode` | `auto` | `auto`: il servizio cerca gli aggiornamenti all'avvio, ogni `updates.checkHours` ore e quando si apre la finestra di Memi, e li installa; `manual`: solo su richiesta ([Moduli e aggiornamenti online](#moduli-e-aggiornamenti-online)). |
+| `updates.source` | il branch `production` su GitHub | Da dove arrivano gli aggiornamenti (un indirizzo https o una cartella locale). Ovunque arrivino, devono portare la firma di Memi. |
+| `updates.checkHours` | `24` | Ore fra due controlli. |
+| `modules.<id>.enabled`, `modules.<id>.<setting>` | dal modulo | Un modulo acceso o spento, e le sue impostazioni (personali, come `recall`). |
 
 Le variabili d'ambiente hanno la precedenza sul file: `AMEM_HOME` (cartella dei dati), `AMEM_PORT` (porta), `AMEM_AGENT` /
 `AMEM_FAMILY` (identità), `MEMI_CONFIG` (file di configurazione).
@@ -266,6 +270,43 @@ altrimenti Memi parte con una memoria vuota nella nuova cartella.
 nomi usati dai client in `allowedHosts` e una regola del firewall. Ogni richiesta ha comunque bisogno di un token dell'agente, ma il
 traffico è HTTP in chiaro: fallo solo su una rete di cui ti fidi.
 
+## Moduli e aggiornamenti online
+
+*Nel codice della prossima versione (0.5.0): il Memi 0.4.0 installato non ha ancora né l'uno né l'altro.*
+
+**I moduli** sono parti facoltative di Memi che ogni persona accende o spegne. Un modulo è una cartella con un
+`module.json` (id, versione, le versioni di Memi con cui funziona, nome e descrizione nelle lingue della finestra, le
+sue impostazioni con tipo, valore predefinito e limiti) e un file di avvio. Può aggiungere testo quando Memi parla
+all'assistente (inizio sessione, ogni messaggio, prima di un'azione, il proxy), comandi `amem`, strumenti MCP e tabelle
+sue. Memi cerca i moduli in `C:\Program Files\Memi\modules` (installato) o in `modules/` (sorgenti).
+
+```powershell
+amem modules                                  # id, version, on/off, or why it cannot load
+amem modules disable <id>                     # for you only (settings.json); --machine for every user
+amem config set modules.<id>.<setting> <value>
+```
+
+Acceso o spento e le impostazioni di un modulo sono impostazioni personali: valgono subito, anche nel servizio in
+esecuzione. Un modulo che non si carica, o va in errore, viene saltato e registrato in `module-errors.log` nella
+cartella dei dati; Memi continua a funzionare. Un modulo non più installato non rende mai invalide le impostazioni.
+
+**Aggiornamenti online.** Memi e i moduli si aggiornano da soli dal branch `production` di questo repository: tutto
+ciò che sta nella cartella di installazione, compresi la finestra, il gestore del servizio e Node.js. Il servizio
+controlla all'avvio (dopo 2 minuti), ogni `updates.checkHours` ore e quando si apre la finestra di Memi, e installa da
+solo se `updates.mode` è `auto` (il predefinito); con `manual` solo su richiesta.
+
+Ogni aggiornamento viene controllato prima di cambiare qualsiasi cosa: il manifesto deve avere una firma Ed25519 valida
+(la chiave pubblica è dentro Memi), ogni file scaricato deve corrispondere al suo SHA-256 e alla sua dimensione, e una
+copia completa della nuova versione deve superare `amem selftest`. Poi i file vengono sostituiti uno per uno, e i
+vecchi restano in `.update\previous`. Se la nuova versione non risponde entro 60 secondi, si rimette la vecchia e
+quell'aggiornamento non viene più tentato. Le versioni più vecchie non vengono mai installate.
+
+```powershell
+amem update             # what an update would change
+amem update apply       # install now (as administrator)
+amem update rollback    # back to the previous version (as administrator)
+amem update status      # last check and its result
+```
 ## Collegare i client IA
 
 Ogni client ha un'**identità**: un nome di agente (es. `codex`) e una **famiglia** di modelli. Le famiglie sono
@@ -423,6 +464,9 @@ personalizzate. Non ha trigger, quindi è l'opzione più debole: aggiornala ogni
 | `amem config set <key> <value> [<key> <value>…] [--user\|--machine]` · `amem config unset <key>… [--user\|--machine]` | cambia le impostazioni (vedi [Configurazione](#configurazione)); i gruppi personali vanno in `settings.json` per impostazione predefinita |
 | `amem info [--json]` | versione, file, numero di regole, eventi e agenti |
 | `amem rpc` | ponte JSON usato dalla finestra di Memi: una richiesta (o un array) sullo standard input, una risposta JSON |
+| `amem modules [--json]` · `amem modules enable\|disable <id> [--machine]` | moduli installati · accendere o spegnere un modulo |
+| `amem update [check\|apply\|rollback\|status] [--json] [--no-restart]` | aggiornamenti online ([Moduli e aggiornamenti online](#moduli-e-aggiornamenti-online)) |
+| `amem selftest [--json]` · `amem supervise` | carica impostazioni, moduli e codice di aggiornamento (prima di ogni aggiornamento) · ciò che esegue il servizio Windows: tiene attivo `serve` e applica gli aggiornamenti |
 | `amem project` · `amem version` | chiave di progetto della cartella corrente · versione |
 
 ## API HTTP
@@ -474,6 +518,18 @@ Per provare la finestra senza installare: compila `memi-tray.exe` in una cartell
 usa e getta e `MEMI_TRAY_ID` su un testo qualsiasi (un'icona separata accanto a quella installata), poi esegui
 `memi-tray.exe --open`.
 
+**Pubblicazione** (in chat: «pubblica dev», «pubblica prod»):
+- `node scripts/publish.mjs dev --message "…" <paths…>` esegue i test, fa il commit solo di quei percorsi e il push su
+  `development`. Su GitHub, [`test.yml`](.github/workflows/test.yml) esegue i test e compila la finestra.
+- `node scripts/publish.mjs prod` costruisce il branch `production` dal commit pubblicato (mai dalla cartella di
+  lavoro), con la struttura dell'installer (`build.ps1 -StageOnly`). Controlla che i test su GitHub siano verdi e che
+  ogni parte cambiata abbia una versione più alta e una voce di CHANGELOG, poi mostra un riepilogo. Con `--yes` firma il
+  manifesto, fa il push di `production` e, se è cambiata la versione di Memi, crea il tag `vX.Y.Z` (poi il workflow di
+  rilascio compila l'installer). Node.js e WinSW non stanno nel branch: il manifesto rimanda ai download fissati in
+  `packaging/downloads.json`.
+- `node scripts/publish.mjs keygen` crea la chiave di firma una volta sola, in `%USERPROFILE%\.memi-publish\`
+  (salvane una copia; non entra mai nel repository), e scrive la chiave pubblica in `src/update-key.js`.
+- `.gitattributes` tiene gli a capo LF ovunque, così gli SHA-256 del manifesto coincidono con i file installati.
 **Rilascio:**
 1. Incrementa `version` in `package.json` e aggiungi una sezione `## x.y.z` a `CHANGELOG.md`.
 2. Fai il commit, poi `git tag vx.y.z` e `git push origin main vx.y.z`.

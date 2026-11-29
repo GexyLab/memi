@@ -8,6 +8,7 @@ import { HOME } from './db.js';
 import { exportText } from './export.js';
 import { config, configPath, changeConfig, DEFAULTS } from './config.js';
 import { VERSION } from './version.js';
+import { loadModules, listModules, moduleCommand, moduleHelp } from './modules.js';
 
 const MULTI = new Set(['kw', 'cmd', 'path', 'tool', 'supersedes', 'see']);
 function parse(argv) {
@@ -45,11 +46,23 @@ const HELP = () => `amem ${VERSION} — Memi, Agentic Memory (data: ${HOME}; con
         keys like server.port, recall.budget.tool. Personal groups (identity, recall, learn, diary) go to
         <dataDir>/settings.json (--user, their default); the others to the computer file (--machine)
   info [--json]                      version, files, counts
+  modules [--json]                   installed modules;  modules enable|disable <id> [--machine]
+  update [check|apply|rollback|status] [--json] [--no-restart]   online updates from the production branch
+        (apply and rollback: as administrator; they restart the service)
+  selftest [--json]                  load settings, every module and the update code (used before an update)
+  supervise                          what the Windows service runs: keeps serve running, applies updates
   project                            project key of the current directory
-Identity: env AMEM_AGENT / AMEM_FAMILY (default from config identity). Config file: env MEMI_CONFIG.`;
+Identity: env AMEM_AGENT / AMEM_FAMILY (default from config identity). Config file: env MEMI_CONFIG.${moduleLines()}`;
+
+function moduleLines() {
+  const l = moduleHelp();
+  return l.length ? `\nModule commands:\n${l.join('\n')}` : '';
+}
 
 export async function main(argv) {
   const { pos, f } = parse(argv);
+  // Modules need valid settings; with invalid ones Memi still runs (and `amem config check` can say why).
+  try { config(); await loadModules(); } catch { /* run without modules */ }
   const who = localWho({ agent: f.agent, family: f.family && pos[0] !== 'agent' && pos[0] !== 'export' ? f.family : undefined });
   const cwd = f.cwd || process.cwd();
   const print = (x) => console.log(typeof x === 'string' ? x : JSON.stringify(x, null, 1));
@@ -147,7 +160,88 @@ export async function main(argv) {
         `  nodes: ${i.counts.active} active, ${i.counts.inactive} not active · events to consolidate: ${i.counts.pending} · agents: ${i.counts.agents}`].join('\n'));
     }
     case 'rpc': { const { rpcMain } = await import('./rpc.js'); return rpcMain(); }
+    case 'modules': {
+      if (a1 === 'enable' || a1 === 'disable') {
+        if (!rest[0]) throw new Error(`usage: amem modules ${a1} <id> [--machine]`);
+        const r = changeConfig({ target: f.machine ? 'machine' : 'user', values: { [`modules.${rest[0]}.enabled`]: a1 === 'enable' } });
+        return print(`module ${rest[0]} ${a1 === 'enable' ? 'on' : 'off'} (${r.file})`);
+      }
+      const all = listModules();
+      if (f.json) return print(all);
+      if (!all.length) return print('no modules installed');
+      return print(all.map((m) => `${m.id.padEnd(20)} ${(m.version || '?').padEnd(9)} ${(m.status === 'ok' ? (m.enabled ? 'on' : 'off') : m.status).padEnd(13)} ${m.name.en}${m.problem ? `\n    ${m.problem}` : ''}`).join('\n'));
+    }
+    case 'selftest': {
+      config(); // throws when the settings are invalid
+      await Promise.all([import('./update.js'), import('./supervisor.js'), import('./server.js'), import('./mcp.js'), import('./rpc.js')]);
+      const r = { ok: true, version: VERSION, node: process.versions.node, modules: listModules().map((m) => ({ id: m.id, version: m.version, status: m.status, problem: m.problem })) };
+      return print(f.json ? JSON.stringify(r) : `selftest ok: Memi ${r.version}, Node.js ${r.node}, modules: ${r.modules.map((m) => `${m.id} ${m.status}`).join(', ') || 'none'}`);
+    }
+    case 'supervise': { const { supervise } = await import('./supervisor.js'); return supervise(); }
+    case 'update': return print(await updateCommand(a1 || 'check', f));
     case 'version': case '--version': return print(VERSION);
-    default: return print(HELP());
+    default: {
+      const mc = cmd && moduleCommand(cmd);
+      if (mc) {
+        const out = await mc.run({ pos: [a1, ...rest].filter((x) => x !== undefined), flags: f, cwd, who });
+        return out === undefined || out === null ? undefined : print(out);
+      }
+      return print(HELP());
+    }
   }
+}
+
+// ---- amem update ---------------------------------------------------------------------------------------------
+function planText(p) {
+  if (p.upToDate) return `Memi ${p.memi.from} and its modules are up to date (production ${p.published})`;
+  const lines = [`Update ${p.published}: Memi ${p.memi.from || '?'} → ${p.memi.to}`];
+  for (const m of p.modules) lines.push(`  module ${m.id}: ${m.from || '(new)'} → ${m.to || '(removed)'}`);
+  lines.push(`  ${p.files.length} files to download (${(p.bytes / 1048576).toFixed(1)} MB), ${p.remove.length} to remove; restart: ${p.restart}`);
+  if (p.blocked === 'installer') lines.push(`  needs the installer: Memi ${p.memi.needsInstaller} or newer must be installed first`);
+  else if (p.blocked === 'downgrade') lines.push('  refused: it is older than the installed version');
+  else if (p.blocked === 'failed-before') lines.push('  skipped: this update failed here before and was rolled back');
+  return lines.join('\n');
+}
+
+// Restarts the Windows service (as administrator) and waits for `version` on /health; false if it does not come.
+async function restartService(version) {
+  if (process.platform !== 'win32') return true;
+  const { execFileSync } = await import('node:child_process');
+  try { execFileSync('sc.exe', ['query', 'memi'], { stdio: 'ignore' }); } catch { return true; } // no service here
+  try { execFileSync('net.exe', ['stop', 'memi'], { stdio: 'ignore' }); } catch { /* already stopped */ }
+  try { execFileSync('net.exe', ['start', 'memi'], { stdio: 'ignore' }); } catch (e) { throw new Error(`could not start the Memi service (run as administrator): ${e.message}`); }
+  const { waitHealthy } = await import('./update.js');
+  return waitHealthy(version, config().server);
+}
+
+async function updateCommand(sub, f) {
+  const U = await import('./update.js');
+  if (sub === 'status') return U.readState();
+  const root = U.installRoot();
+  if (!root) throw new Error('this is not an installed Memi (source checkout): nothing to update');
+  if (sub === 'rollback') {
+    const j = U.rollback(root);
+    if (!f['no-restart']) await restartService(j.from);
+    U.writeState({ pending: null, lastResult: 'rolled-back-by-user' });
+    return `rolled back to Memi ${j.from} (update ${j.published} undone)`;
+  }
+  if (sub !== 'check' && sub !== 'apply') throw new Error('usage: amem update [check|apply|rollback|status]');
+  const source = typeof f.source === 'string' ? f.source : config().updates.source;
+  const plan = U.planUpdate(await U.readManifest({ source }), { root, state: U.readState() });
+  if (sub === 'check') {
+    U.writeState({ lastCheck: new Date().toISOString(), lastResult: plan.upToDate ? 'up-to-date' : plan.blocked ? `blocked-${plan.blocked}` : 'available', error: null });
+    return f.json ? { ...plan, files: plan.files.map((x) => x.rel) } : planText(plan);
+  }
+  const res = await U.applyUpdate(plan, { root, source });
+  if (!res.applied) return planText(plan);
+  if (f['no-restart'] || res.restart === 'none') { U.writeState({ lastResult: 'installed', pending: null }); return `${planText(plan)}\ninstalled${res.restart !== 'none' ? ' (restart the Memi service to use it)' : ''}`; }
+  if (await restartService(plan.memi.to)) {
+    U.writeState({ lastResult: 'installed', pending: null, installed: { published: plan.published, expect: plan.memi.to, verified: new Date().toISOString() } });
+    return `${planText(plan)}\ninstalled and running`;
+  }
+  U.rollback(root);
+  await restartService(plan.memi.from);
+  const st = U.readState();
+  U.writeState({ lastResult: 'rolled-back', error: 'no answer from the new version', skip: [...new Set([...(st.skip || []), plan.published])] });
+  throw new Error(`the new version did not answer: Memi ${plan.memi.from} was put back`);
 }

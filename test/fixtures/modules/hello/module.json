@@ -1,0 +1,13 @@
+{
+  "id": "hello",
+  "version": "1.2.0",
+  "memi": ">=0.4.0",
+  "name": { "en": "Hello", "it": "Ciao" },
+  "description": { "en": "Test module: greets when a request says hello." },
+  "enabledByDefault": true,
+  "settings": {
+    "greeting": { "type": "string", "default": "Hello", "label": { "en": "Greeting", "it": "Saluto" } },
+    "times": { "type": "integer", "default": 1, "min": 1, "max": 5 },
+    "style": { "type": "enum", "default": "plain", "options": ["plain", "loud"] }
+  }
+}

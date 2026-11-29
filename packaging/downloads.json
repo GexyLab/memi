@@ -1,0 +1,26 @@
+{
+  "_help": "Pinned third-party downloads, shared by packaging/build.ps1 (installer) and scripts/publish.mjs (online updates: the manifest points to these URLs). Change a version together with its url and sha256.",
+  "node": {
+    "version": "24.22.3",
+    "file": "node.exe",
+    "url": "https://nodejs.org/dist/v24.22.3/win-x64/node.exe",
+    "sha256": "86fc4785327db5f5c7558dc6156c543b433c313e813a222e088086222ab4afa6",
+    "installPath": "node/node.exe",
+    "external": true
+  },
+  "nodeLicense": {
+    "file": "node-LICENSE.txt",
+    "url": "https://raw.githubusercontent.com/nodejs/node/v24.22.3/LICENSE",
+    "sha256": "5888dbb9a1d2b18f2c3e6c5f6af1b39de658372b402a0577b002777f14c62ace",
+    "installPath": "node/LICENSE.txt",
+    "external": false
+  },
+  "winsw": {
+    "version": "2.12.0",
+    "file": "WinSW.NET461.exe",
+    "url": "https://github.com/winsw/winsw/releases/download/v2.12.0/WinSW.NET461.exe",
+    "sha256": "b5066b7bbdfba1293e5d15cda3caaea88fbeab35bd5b38c41c913d492aadfc4f",
+    "installPath": "memi-service.exe",
+    "external": true
+  }
+}

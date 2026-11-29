@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Memi — richieste più leggere (brief, passaggi di consegne, avvisi) — proposta</title>
+<style>
+  :root { --brand:#4B57D6; --green:#22A55B; --amber:#E89A1E; --line:#e3e5ea; --muted:#5d6470; --bg:#f4f5f8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.55 "Segoe UI", system-ui, sans-serif; color:#1d2129; background:var(--bg); }
+  main { max-width:980px; margin:0 auto; padding:32px 24px 64px; }
+  h1 { font-size:26px; margin:0 0 4px; } h2 { font-size:19px; margin:38px 0 10px; } h3 { font-size:15px; margin:0 0 6px; }
+  .lead { color:var(--muted); margin:0 0 20px; max-width:780px; }
+  code { font:12.5px Consolas, monospace; background:#e9ebf0; padding:1px 5px; border-radius:4px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:14px 18px; margin:0 0 12px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .tag { display:inline-block; font-size:11px; padding:0 7px; border-radius:9px; background:#eef0fb; color:var(--brand); margin-left:6px; vertical-align:2px; }
+  pre { margin:8px 0 0; padding:10px 12px; background:#1f2330; color:#e7e9f0; border-radius:6px; font:12.5px/1.5 Consolas, monospace; white-space:pre-wrap; }
+  pre .k { color:#9fb0ff; } pre .c { color:#8b93a7; }
+  .note { color:var(--muted); font-size:12.5px; margin-top:6px; }
+  .flow { display:flex; gap:8px; align-items:stretch; flex-wrap:wrap; }
+  .step { flex:1 1 150px; background:#fff; border:1px solid var(--line); border-radius:8px; padding:10px 12px; font-size:13px; }
+  .step b { display:block; color:var(--brand); margin-bottom:2px; }
+  .arrow { align-self:center; color:var(--muted); }
+  table { border-collapse:collapse; width:100%; font-size:13px; background:#fff; }
+  th, td { border:1px solid var(--line); padding:6px 9px; text-align:left; vertical-align:top; }
+  th { background:#f6f7f9; }
+  .dec { background:#fff; border:1px solid var(--line); border-radius:8px; padding:14px 18px; margin:0 0 12px; }
+  .dec h3 b { display:inline-block; min-width:26px; height:26px; line-height:26px; text-align:center; border-radius:50%; background:var(--brand); color:#fff; margin-right:8px; font-size:13px; }
+  .dec ul { margin:6px 0; padding-left:20px; }
+  .rec { border-left:3px solid var(--green); padding:4px 10px; background:#f1faf4; margin-top:8px; }
+  .rec::before { content:"Consiglio: "; font-weight:600; color:#1b7f45; }
+  .honest { border-left:3px solid var(--amber); padding:6px 12px; background:#fff8ec; }
+</style>
+</head>
+<body>
+<main>
+<h1>Richieste più leggere con Memi</h1>
+<p class="lead">Le richieste lunghe e con tanti aspetti costano molti token per due motivi: l'assistente deve esplorare
+per capirle, e ogni passo successivo rilegge tutta la conversazione. Memi parla già all'assistente nei momenti giusti
+(inizio sessione, ogni messaggio, prima delle azioni rischiose). Questa proposta usa quei momenti per quattro cose
+piccole: un <b>brief</b> per ogni lavoro, un <b>passaggio di consegne</b> fra una sessione e l'altra, un <b>avviso
+sulle richieste ampie</b> e un <b>avviso sul contesto troppo grande</b>.</p>
+
+<h2>L'idea in un colpo d'occhio</h2>
+<div class="flow">
+  <div class="step"><b>1 · Richiesta ampia</b>Memi vede un messaggio con molte richieste separate e dice all'assistente: prima proponi le fasi.</div>
+  <div class="arrow">→</div>
+  <div class="step"><b>2 · Brief</b>L'assistente scrive <code>design/&lt;nome&gt;.md</code> (obiettivo, vincoli, fatto quando, fuori scope, fasi) e tu dai il via.</div>
+  <div class="arrow">→</div>
+  <div class="step"><b>3 · Una fase</b>Ogni nuova sessione in quel repo parte con un rimando di 3 righe: quale brief, quale fase. Nulla da reincollare.</div>
+  <div class="arrow">→</div>
+  <div class="step"><b>4 · Consegne</b>A fine fase, o quando il contesto è grande, l'assistente lascia al massimo 10 righe per la sessione successiva e suggerisce <code>/clear</code>.</div>
+</div>
+
+<h2>Le quattro parti</h2>
+
+<div class="card">
+<h3>A · Brief <span class="tag">continuità, meno token</span></h3>
+Un brief è un file Markdown nel repo: lo leggi e lo modifichi tu, git lo conserva, qualsiasi IA può aprirlo. Memi ne
+crea lo scheletro, ricorda qual è il brief attivo in ogni progetto e legge le caselle delle fasi per sapere a che punto
+è il lavoro. Il file è l'unica fonte: se spunti una fase nel file, Memi si adegua.
+<pre><span class="c"># amem brief new "Finestra di Memi" --phases "Node: impostazioni a livelli e rpc; Finestra: 4 schede; Installer e release"</span>
+# Finestra di Memi
+
+**Obiettivo:** una finestra con le schede Impostazioni, Memoria, Sincronizzazione cloud e Informazioni, aperta dal menu Start.
+**Vincoli:** nessuna nuova dipendenza; interfaccia in EN/IT/ZH/RU; la validazione resta in src/config.js.
+**Fatto quando:** npm test passa; screenshot di ogni scheda; workflow di rilascio verde.
+**Fuori scope:** la sincronizzazione cloud vera e propria.
+
+## Fasi
+- [x] 1. Node: impostazioni a livelli e rpc
+- [ ] 2. Finestra: 4 schede        ← fase corrente (la prima non spuntata)
+- [ ] 3. Installer e release
+
+## Decisioni
+1. Impostazioni personali accanto alla memoria — accettata
+## Note</pre>
+Comandi: <code>amem brief new "&lt;titolo&gt;" [--phases "a; b; c"] [--file &lt;percorso&gt;]</code> ·
+<code>amem brief</code> (brief attivo e fase) · <code>amem brief use &lt;file&gt;</code> · <code>amem brief done</code>.
+</div>
+
+<div class="card">
+<h3>B · Passaggio di consegne <span class="tag">ripartire puliti senza perdere nulla</span></h3>
+<code>amem handoff "&lt;stato · decisioni · prossimo passo&gt;"</code> (anche come strumento MCP <code>memory_handoff</code>)
+salva fino a 10 righe per il progetto. La sessione successiva in quel repo le riceve una volta sola insieme al
+rimando al brief, anche dopo <code>/clear</code> o una compattazione. Un nuovo passaggio sostituisce il precedente.
+<pre><span class="k">Memi — active brief</span> (github.com/gexylab/memi): design/memi-window.md — phase 2 of 3 "Finestra: 4 schede".
+Read that file; work on phase 2 only; tick it when its "Fatto quando" holds.
+<span class="k">Handoff from the last session</span> (2026-11-29 18:40):
+- config layers, changeConfig and amem rpc done, 14 tests green
+- next: SettingsPage and MemoryPage; About after
+- watch out: WinForms TextBox rejects a transparent BackColor</pre>
+<p class="note">Questo è il testo che riceve l'assistente. È in inglese come le regole di Memi: tu non lo vedi in chat.</p>
+</div>
+
+<div class="grid2">
+<div class="card">
+<h3>C · Avviso sulle richieste ampie <span class="tag">prima di iniziare</span></h3>
+A ogni messaggio un controllo locale conta le richieste separate (punti di un elenco, righe, «anche», «poi»,
+«inoltre», «quando hai finito», «and also», «then»…) e la lunghezza. Oltre la soglia, se nessun brief copre già la
+richiesta, l'assistente riceve una riga:
+<pre><span class="k">Memi —</span> this request asks for about 5 separate things. Before working: propose phases
+(one verifiable outcome each) in a brief (amem brief new), and wait for the go.</pre>
+Non blocca mai il messaggio e non scatta sulle risposte brevi («vai con i consigli», «1: A, 2: B»).
+</div>
+<div class="card">
+<h3>D · Avviso sul contesto <span class="tag">solo Claude Code</span></h3>
+L'hook di Claude Code riceve già il percorso della trascrizione. Memi misura quanto è cresciuta dall'inizio della
+sessione, o dall'ultimo <code>/clear</code> o compattazione, stima i token e, oltre la soglia, lo dice una volta:
+<pre><span class="k">Memi —</span> this conversation holds ~130k tokens since the last /clear. Finish the
+current step, write amem handoff "&lt;state, decisions, next&gt;", then suggest a new session.</pre>
+</div>
+</div>
+
+<p class="honest"><b>Cosa non fa.</b> Memi non vede il conteggio reale dei token del modello: la dimensione è una stima
+dal file della trascrizione (±30%). Non intercetta i messaggi che mandi mentre l'assistente sta lavorando, e non
+riscrive le tue richieste: dice soltanto all'assistente come gestirle. Il risparmio dipende dal seguire le fasi.</p>
+
+<h2>Impostazioni (personali, in <code>settings.json</code>)</h2>
+<table>
+<tr><th>Impostazione</th><th>Predefinito</th><th>Significato</th></tr>
+<tr><td><code>shape.broadNudge</code></td><td><code>true</code></td><td>Avviso sulle richieste ampie attivo o no</td></tr>
+<tr><td><code>shape.broadAsks</code> · <code>shape.broadChars</code></td><td><code>4</code> · <code>1500</code></td><td>Scatta con almeno questo numero di richieste separate, oppure con questi caratteri e almeno 2 richieste</td></tr>
+<tr><td><code>shape.contextNudgeK</code></td><td><code>120</code></td><td>Migliaia di token stimati dall'ultimo clear o compattazione; <code>0</code> = spento</td></tr>
+<tr><td><code>shape.handoffDays</code></td><td><code>14</code></td><td>Giorni per cui un passaggio di consegne resta disponibile</td></tr>
+<tr><td><code>shape.briefDir</code></td><td><code>design</code></td><td>Cartella dei nuovi brief, relativa alla radice del repo</td></tr>
+<tr><td><code>shape.briefLang</code></td><td><code>it</code></td><td>Lingua delle intestazioni dello scheletro (<code>it</code> o <code>en</code>)</td></tr>
+</table>
+
+<h2>Decisioni aperte</h2>
+
+<div class="dec"><h3><b>1</b>Dove stanno i brief</h3>
+<ul><li><b>A</b> — file Markdown nel repo (<code>design/&lt;nome&gt;.md</code>); Memi ricorda solo qual è quello attivo.</li>
+<li><b>B</b> — dentro il database di Memi, visibili nella finestra.</li></ul>
+<div class="rec">A. Si possono modificare, viaggiano con il codice, li leggono tutte le IA e le persone; lo stato delle fasi sono le caselle, quindi c'è una sola fonte.</div></div>
+
+<div class="dec"><h3><b>2</b>Brief e proposte HTML</h3>
+<ul><li><b>A</b> — entrambi: la proposta HTML resta per il lavoro visivo e per decidere; il brief in Markdown è il piano di lavoro breve che le sessioni leggono.</li>
+<li><b>B</b> — il brief sostituisce le proposte HTML.</li></ul>
+<div class="rec">A. La proposta serve per decidere, il brief per lavorare; il brief rimanda alla proposta.</div></div>
+
+<div class="dec"><h3><b>3</b>Avviso sulle richieste ampie</h3>
+<ul><li><b>A</b> — attivo per impostazione predefinita, una riga, al massimo una volta per sessione, soglie come sopra.</li>
+<li><b>B</b> — spento per impostazione predefinita.</li>
+<li><b>C</b> — più forte: bloccare il messaggio finché non esiste un brief.</li></ul>
+<div class="rec">A. Mai bloccare: un falso allarme deve costare una riga, non un messaggio perso.</div></div>
+
+<div class="dec"><h3><b>4</b>Passaggio di consegne</h3>
+<ul><li><b>A</b> — uno per progetto, sostituito dal successivo, mostrato una volta all'inizio della sessione dopo, conservato 14 giorni.</li>
+<li><b>B</b> — uno storico dei passaggi per progetto.</li></ul>
+<div class="rec">A. Lo scopo è partire leggeri; lo storico sta in git e nelle Note del brief.</div></div>
+
+<div class="dec"><h3><b>5</b>Avviso sul contesto</h3>
+<ul><li><b>A</b> — attivo, a circa 120k token stimati dall'ultimo clear o compattazione, una volta per sessione.</li>
+<li><b>B</b> — spento per impostazione predefinita.</li></ul>
+<div class="rec">A, con 120k come valore predefinito: abbastanza presto da lasciare spazio al passaggio di consegne; con <code>0</code> si spegne.</div></div>
+
+<div class="dec"><h3><b>6</b>Le altre IA</h3>
+<ul><li><b>A</b> — strumenti MCP <code>memory_brief</code> e <code>memory_handoff</code>, e il proxy aggiunge il rimando al brief quando il client manda l'intestazione del progetto.</li>
+<li><b>B</b> — per ora solo Claude Code.</li></ul>
+<div class="rec">A per brief e passaggi di consegne (costa poco, stessa API); i due avvisi restano solo per Claude Code, perché solo i suoi hook vedono ogni messaggio e la trascrizione.</div></div>
+
+<div class="dec"><h3><b>7</b>Finestra di Memi</h3>
+<ul><li><b>A</b> — più avanti (0.6.0): una vista <i>Brief</i> (brief attivo per progetto, fase, ultimo passaggio di consegne) e le impostazioni <code>shape</code> nella scheda Impostazioni.</li>
+<li><b>B</b> — in questa versione.</li></ul>
+<div class="rec">A: seguendo il nostro stesso consiglio, un risultato per fase; nel frattempo le impostazioni si cambiano con <code>amem config set shape.…</code>.</div></div>
+
+<div class="dec"><h3><b>8</b>Come costruirlo</h3>
+<div class="rec">Due fasi, ognuna nella sua sessione e con il suo brief: (1) brief e passaggi di consegne (CLI, MCP, rimando a inizio sessione, proxy); (2) i due avvisi e le impostazioni <code>shape</code>. Test per ciascuna; release 0.5.0 dopo la fase 2, con CHANGELOG e i due README.</div></div>
+
+<div class="dec"><h3><b>9</b>Lingua dei brief</h3>
+<ul><li><b>A</b> — italiano, come le proposte: intestazioni dello scheletro in italiano (<code>shape.briefLang: it</code>) e contenuto scritto in italiano.</li>
+<li><b>B</b> — inglese, come il resto dei documenti nel repo.</li></ul>
+<div class="rec">A. Il brief nasce dalla proposta e lo leggi tu; le IA lo capiscono comunque. Chi usa Memi in inglese imposta <code>en</code>.</div></div>
+
+</main>
+</body>
+</html>

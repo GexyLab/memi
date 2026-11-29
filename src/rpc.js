@@ -7,6 +7,7 @@ import { apiLearn, apiFeedback, apiEdit, apiList, apiShow, apiDigest, apiDigestD
 import { addAgent, listAgents, revokeAgent } from './store.js';
 import { config, loadConfig, changeConfig, DEFAULTS, PERSONAL } from './config.js';
 import { USER_FAMILY } from './recall.js';
+import { listModules } from './modules.js';
 
 const WHO = { agent: 'memi-window', family: USER_FAMILY };
 const plain = (c) => Object.fromEntries(Object.entries(c).filter(([k]) => k !== 'file' && k !== 'userFile'));
@@ -37,6 +38,7 @@ const METHODS = {
   },
   agentRevoke: ({ id, purge }) => (revokeAgent(id, { purge: !!purge }), { ok: true }),
   info: () => apiInfo(),
+  modules: () => listModules(),
 };
 
 export function handle(req) {

@@ -9,6 +9,7 @@ import { record } from './store.js';
 import { currentOs } from './context.js';
 import { config } from './config.js';
 import { VERSION } from './version.js';
+import { moduleRecall } from './modules.js';
 
 export const DEFAULT_PORT = config().server.port;
 const MAX_BODY = config().server.maxBodyMB * 1024 * 1024;
@@ -78,7 +79,8 @@ async function proxy(req, res, who, rest, search) {
         const idx = body.messages.lastIndexOf(users.at(-1));
         const prevAsst = body.messages.slice(0, idx).filter((m) => m.role === 'assistant').at(-1);
         const ctx = { event: 'proxy', agent: who.agent, family: who.family, os: currentOs(), prompt: lastUser, project: req.headers['x-amem-project'] || null, paths: [] };
-        const mem = render(recall(ctx), ctx);
+        const extra = moduleRecall(ctx);
+        const mem = [render(recall(ctx), ctx), extra].filter(Boolean).join('\n');
         if (mem) {
           const note = `${mem}\n(Your client has no memory tools: if the user corrects you or states a lasting rule, it is captured from this conversation automatically.)`;
           const anthropic = who.style === 'anthropic' || /\/v1\/messages$/.test(rest);
@@ -107,6 +109,8 @@ async function proxy(req, res, who, rest, search) {
   res.end();
 }
 
+let lastUpdateAsk = 0;
+
 export function startServer(port = DEFAULT_PORT, host = config().server.host) {
   const s = config().server;
   const names = ['127.0.0.1', 'localhost', '[::1]', ...s.allowedHosts];
@@ -117,6 +121,17 @@ export function startServer(port = DEFAULT_PORT, host = config().server.host) {
       if (!allowed(req)) return send(res, 403, { error: 'host not allowed (server.allowedHosts) or browser origin' });
       const u = new URL(req.url, `http://127.0.0.1:${port}`);
       if (u.pathname === '/health') return send(res, 200, { ok: true, service: 'memi', version: VERSION });
+      // The Memi window asks for an update check when it opens (auto mode) or on "Update now" ({ apply: true }).
+      // No token: it only makes the supervisor read the signed manifest; at most once every 30 s.
+      if (u.pathname === '/update/check' && req.method === 'POST') {
+        if (!process.send) return send(res, 409, { error: 'not running under the Memi service supervisor' });
+        if (Date.now() - lastUpdateAsk < 30e3) return send(res, 429, { error: 'asked less than 30 s ago' });
+        lastUpdateAsk = Date.now();
+        let apply = false;
+        try { apply = JSON.parse((await readBody(req)).toString('utf8') || '{}').apply === true; } catch { /* no body */ }
+        process.send({ type: 'update-check', apply });
+        return send(res, 202, { ok: true, apply });
+      }
 
       const pm = /^\/p\/([^/]+)(\/.*)?$/.exec(u.pathname);
       if (pm) {

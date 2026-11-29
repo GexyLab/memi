@@ -1,24 +1,26 @@
 # Builds the Windows installer: build\out\Memi-Setup-<version>.exe (+ .sha256).
 # Needs Inno Setup 6 (ISCC.exe; preinstalled on GitHub windows runners). Downloads Node.js and
-# WinSW once into build\cache and checks their SHA-256 against the pins below.
+# WinSW once into the cache folder and checks their SHA-256 against packaging\downloads.json.
 #   powershell -ExecutionPolicy Bypass -File packaging\build.ps1 [-Iscc <path to ISCC.exe>] [-SkipTests]
+#     -StageOnly      stop after build\stage (the install folder's layout); used by scripts\publish.mjs prod
+#     -Cache <dir>    download cache (default build\cache)
 param(
   [string]$Iscc = '',
-  [switch]$SkipTests
+  [switch]$SkipTests,
+  [switch]$StageOnly,
+  [string]$Cache = ''
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
-$NodeVersion = '24.22.3'
+$Pins = Get-Content (Join-Path $PSScriptRoot 'downloads.json') -Raw | ConvertFrom-Json
 $Downloads = @(
-  @{ Name = 'node.exe';         Url = "https://nodejs.org/dist/v$NodeVersion/win-x64/node.exe";                         Sha256 = '86fc4785327db5f5c7558dc6156c543b433c313e813a222e088086222ab4afa6' },
-  @{ Name = 'node-LICENSE.txt'; Url = "https://raw.githubusercontent.com/nodejs/node/v$NodeVersion/LICENSE";            Sha256 = '5888dbb9a1d2b18f2c3e6c5f6af1b39de658372b402a0577b002777f14c62ace' },
-  @{ Name = 'WinSW.NET461.exe'; Url = 'https://github.com/winsw/winsw/releases/download/v2.12.0/WinSW.NET461.exe';      Sha256 = 'b5066b7bbdfba1293e5d15cda3caaea88fbeab35bd5b38c41c913d492aadfc4f' }
+  foreach ($p in $Pins.node, $Pins.nodeLicense, $Pins.winsw) { @{ Name = $p.file; Url = $p.url; Sha256 = $p.sha256 } }
 )
 
 $Root  = Split-Path -Parent $PSScriptRoot
 $Build = Join-Path $Root 'build'
-$Cache = Join-Path $Build 'cache'
+if (-not $Cache) { $Cache = Join-Path $Build 'cache' }
 $Stage = Join-Path $Build 'stage'
 $Out   = Join-Path $Build 'out'
 $Version = (Get-Content (Join-Path $Root 'package.json') -Raw | ConvertFrom-Json).version
@@ -70,6 +72,8 @@ if ($LASTEXITCODE) { throw 'tray compile (with icon) failed' }
 $node = "$Stage\node\node.exe"
 & $node --no-warnings "$PSScriptRoot\make-default-config.mjs" "$Stage\config.default.json"
 if ($LASTEXITCODE) { throw 'default config generation failed' }
+
+if ($StageOnly) { Write-Host "staged $Stage"; exit 0 }
 
 if (-not $SkipTests) {
   Write-Host "tests with the bundled Node.js $(& $node --version)"

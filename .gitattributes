@@ -1,0 +1,5 @@
+# The same bytes on every computer and in the installer, so the update manifest's SHA-256 matches installed files.
+* text=auto eol=lf
+*.exe binary
+*.ico binary
+*.png binary

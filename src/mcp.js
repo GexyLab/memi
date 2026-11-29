@@ -1,6 +1,7 @@
 // MCP (JSON-RPC 2.0) handler, shared by the stdio and the streamable-HTTP transports.
 import { apiRecall, apiLearn, apiFeedback, apiRecord, apiDigest, apiDigestDone } from './api.js';
 import { VERSION } from './version.js';
+import { moduleTools } from './modules.js';
 
 const INSTRUCTIONS = `Memi (Agentic Memory) is the shared long-term memory of the AI agents that work with this user.
 Use it so you behave like a collaborator with experience:
@@ -37,6 +38,9 @@ const TOOLS = [
     inputSchema: S({ ids: arr('event ids, or ["all"]') }, ['ids']), run: (a) => apiDigestDone({ ids: a.ids?.[0] === 'all' ? 'all' : a.ids }) },
 ];
 
+// Memi's own tools, then those of the enabled modules (never one with a name already taken).
+const allTools = () => [...TOOLS, ...moduleTools(new Set(TOOLS.map((t) => t.name)))];
+
 export async function handleRpc(msg, who) {
   const { id, method, params } = msg;
   const reply = (result) => (id === undefined ? null : { jsonrpc: '2.0', id, result });
@@ -46,14 +50,14 @@ export async function handleRpc(msg, who) {
       return reply({ protocolVersion: params?.protocolVersion || '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'memi', version: VERSION }, instructions: INSTRUCTIONS });
     case 'notifications/initialized': case 'notifications/cancelled': return null;
     case 'ping': return reply({});
-    case 'tools/list': return reply({ tools: TOOLS.map(({ run, ...t }) => t) });
+    case 'tools/list': return reply({ tools: allTools().map(({ run, readOnly, module, ...t }) => t) });
     case 'tools/call': {
-      const t = TOOLS.find((x) => x.name === params?.name);
+      const t = allTools().find((x) => x.name === params?.name);
       if (!t) return fail(-32602, `unknown tool ${params?.name}`);
-      if (who.perms === 'r' && !['memory_recall'].includes(t.name)) return reply({ isError: true, content: [{ type: 'text', text: 'read-only agent' }] });
+      if (who.perms === 'r' && t.name !== 'memory_recall' && !t.readOnly) return reply({ isError: true, content: [{ type: 'text', text: 'read-only agent' }] });
       try {
         const r = await t.run(params.arguments || {}, who);
-        const text = t.name === 'memory_recall' ? (r.text || 'nothing relevant stored') : JSON.stringify(r);
+        const text = t.name === 'memory_recall' ? (r.text || 'nothing relevant stored') : typeof r === 'string' ? r : JSON.stringify(r);
         return reply({ content: [{ type: 'text', text }] });
       } catch (e) { return reply({ isError: true, content: [{ type: 'text', text: String(e.message || e) }] }); }
     }

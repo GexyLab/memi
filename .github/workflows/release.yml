@@ -38,7 +38,10 @@ jobs:
           $cfgFile = "$env:ProgramData\Memi\config.json"
           $data = 'C:\memi-ci-data'
           function Install-Memi($log) {
-            $p = Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS=addtopath', "/DATADIR=$data", "/LOG=$log" -Wait -PassThru
+            # WaitForExit, not Start-Process -Wait: -Wait also waits for child processes, and setup
+            # leaves the status icon (memi-tray.exe) running.
+            $p = Start-Process $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS=addtopath', "/DATADIR=$data", "/LOG=$log" -PassThru
+            if (-not $p.WaitForExit(300000)) { Get-Content $log -Tail 40; throw 'setup did not finish in 5 minutes' }
             if ($p.ExitCode) { Get-Content $log -Tail 40; throw "setup exit code $($p.ExitCode)" }
           }
           function Wait-Health($port) {

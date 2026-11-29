@@ -1,7 +1,8 @@
 ﻿; Inno Setup 6 script for the Memi Windows installer. Built by packaging\build.ps1:
 ;   ISCC /DAppVersion=x.y.z /DStageDir=<build\stage> memi.iss
 ; Installs to {app} (C:\Program Files\Memi), writes %ProgramData%\Memi\config.json on first install,
-; registers the "memi" Windows service (WinSW) running as the virtual account NT SERVICE\memi.
+; registers the "memi" Windows service (WinSW) running as the virtual account NT SERVICE\memi,
+; and installs the memi-tray.exe status icon, started at sign-in for every user.
 ; Silent install: Memi-Setup-x.y.z.exe /VERYSILENT /SUPPRESSMSGBOXES /TASKS=addtopath /DATADIR=<folder>
 
 #ifndef AppVersion
@@ -38,7 +39,8 @@ WizardStyle=modern
 ChangesEnvironment=yes
 CloseApplications=no
 UninstallDisplayName=Memi (Agentic Memory) {#AppVersion}
-UninstallDisplayIcon={app}\node\node.exe
+UninstallDisplayIcon={app}\memi-tray.exe
+SetupIconFile={#StageDir}\memi.ico
 SetupLogging=yes
 
 [Languages]
@@ -58,6 +60,10 @@ en.StartFailed=The Memi service did not start. See the logs in %1 and check the 
 it.StartFailed=Il servizio Memi non si è avviato. Vedi i log in %1 e controlla la configurazione con: amem config check
 en.InstallFailed=Registering the Memi service failed (code %1). See the setup log.
 it.InstallFailed=La registrazione del servizio Memi non è riuscita (codice %1). Vedi il log dell'installazione.
+en.SettingsShortcut=Memi settings
+it.SettingsShortcut=Impostazioni di Memi
+en.TrayShortcut=Memi status icon
+it.TrayShortcut=Icona di stato di Memi
 
 [Tasks]
 Name: "addtopath"; Description: "{cm:AddToPath}"
@@ -68,6 +74,15 @@ Name: "{commonappdata}\Memi\logs"; Flags: uninsneveruninstall
 
 [Files]
 Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Icons]
+; Status icon in the notification area for every user, started at sign-in.
+Name: "{commonstartup}\{cm:TrayShortcut}"; Filename: "{app}\memi-tray.exe"
+Name: "{autoprograms}\Memi\{cm:TrayShortcut}"; Filename: "{app}\memi-tray.exe"
+Name: "{autoprograms}\Memi\{cm:SettingsShortcut}"; Filename: "{app}\memi-tray.exe"; Parameters: "--edit-settings"
+
+[Run]
+Filename: "{app}\memi-tray.exe"; Flags: nowait runasoriginaluser
 
 [Code]
 const
@@ -192,10 +207,17 @@ begin
   RegWriteExpandStringValue(HKLM, EnvKey, 'Path', P);
 end;
 
+// The status icon runs in every signed-in session: close it so its exe can be replaced or removed.
+procedure StopTray;
+begin
+  RunHidden(ExpandConstant('{sys}\taskkill.exe'), '/f /im memi-tray.exe');
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
-  // Upgrade: stop the running service so its files can be replaced.
+  // Upgrade: stop the status icon and the running service so their files can be replaced.
+  StopTray;
   if ServiceExists then RunHidden(ExpandConstant('{sys}\net.exe'), 'stop {#ServiceName}');
 end;
 
@@ -240,6 +262,7 @@ end;
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep <> usUninstall then exit;
+  StopTray;
   RunHidden(ExpandConstant('{sys}\net.exe'), 'stop {#ServiceName}');
   RunHidden(ExpandConstant('{app}\memi-service.exe'), 'uninstall');
   RemoveFromPath(ExpandConstant('{app}'));

@@ -131,8 +131,32 @@ What the installer sets up:
 | Service logs | `C:\ProgramData\Memi\logs\` (rotated at 10 MB, 5 files kept) |
 | Memory database | the data folder you chose (`memory.db` + WAL files) |
 | Windows service | name `memi`, "Memi (Agentic Memory)", automatic (delayed) start, restarted on failure, runs as the virtual account `NT SERVICE\memi` (least privilege, not LocalSystem) with write access only to the data and log folders |
+| Status icon | `memi-tray.exe` in the notification area, started at sign-in for every user (Startup folder) |
+| Start menu | *Memi* → *Memi status icon*, *Memi settings* |
 
-**Managing the service** (PowerShell as administrator):
+### Status icon
+
+The round **M** icon in the notification area (bottom right of the taskbar, possibly under the **^** arrow) shows
+whether Memi is working. Its dot is **green** when the service is running and answering. It is **amber** when the
+service is starting, stopping or not answering, and **grey** when it is stopped or not installed. Hover over it
+to see the state and the address. A notification appears if Memi stops while you work.
+
+Right-click opens the menu:
+
+| Item | Does |
+|---|---|
+| *Memi x.y.z — running · 127.0.0.1:4777* | current state (not clickable) |
+| **Open settings…** (also double-click) | opens `config.json` in Notepad as administrator (Windows asks for confirmation, because the file is in ProgramData) |
+| Open settings folder · Open logs | opens `C:\ProgramData\Memi` or its `logs` folder |
+| Restart service / Start service | restarts or starts `memi` (asks for administrator rights) |
+| Guide · Close this icon | this README · hides the icon until the next sign-in (Memi keeps running) |
+
+When you save `config.json`, the icon checks it (`amem config check`) and shows a notification. If the file is
+valid, click the notification to restart Memi and apply the change. If it is not, click it to see the list of
+errors. Memi keeps running with the old settings until it is restarted. The Start menu item *Memi settings*
+opens the same editor.
+
+**Managing the service** (PowerShell as administrator; the status icon covers the common cases):
 
 ```powershell
 Get-Service memi            # status
@@ -144,10 +168,11 @@ Get-Content C:\ProgramData\Memi\logs\memi-service.err.log -Tail 50
 **Silent install** (e.g. for scripts):
 `Memi-Setup-<version>.exe /VERYSILENT /SUPPRESSMSGBOXES /TASKS=addtopath /DATADIR="D:\memi-data"`
 
-**Upgrade:** run the newer installer. It stops the service, replaces the program and starts it again. The
-configuration and the memory are kept, and the data-folder page is skipped.
+**Upgrade:** run the newer installer. It closes the status icon, stops the service, replaces the program and
+starts both again. The configuration and the memory are kept, and the data-folder page is skipped.
 
-**Uninstall:** Settings → Apps → Memi (Agentic Memory). This removes the service, the program and the PATH entry.
+**Uninstall:** Settings → Apps → Memi (Agentic Memory). This removes the service, the status icon and its shortcuts,
+the program and the PATH entry.
 The configuration (`C:\ProgramData\Memi`) and the memory data folder are **kept**: delete them by hand if you
 want them gone.
 
@@ -399,15 +424,16 @@ powershell -ExecutionPolicy Bypass -File packaging\build.ps1 # installer in buil
 ```
 
 `build.ps1` downloads Node.js and WinSW once into `build\cache` and checks their SHA-256 hashes. It assembles
-`build\stage`, generates the `config.json` template from the defaults in `src/config.js`, runs the tests with
-the bundled Node.js and compiles `packaging/memi.iss`.
+`build\stage` and generates the `config.json` template from the defaults in `src/config.js`. It compiles the status
+icon (`packaging/tray/MemiTray.cs`) with the .NET Framework C# compiler that ships with Windows; the icon image is
+drawn by the program itself. Then it runs the tests with the bundled Node.js and compiles `packaging/memi.iss`.
 
 **Releasing:**
 1. Bump `version` in `package.json` and add a `## x.y.z` section to `CHANGELOG.md`.
 2. Commit, then `git tag vx.y.z` and `git push origin main vx.y.z`.
 3. The [release workflow](.github/workflows/release.yml) builds the installer on a Windows runner and tests it.
-   The test installs it, checks the service, its account and `/health`, changes the port, upgrades and
-   uninstalls. Then the workflow publishes the GitHub release with the installer, its `.sha256` and the
+   The test installs it, checks the service, its account and `/health`, checks the status icon
+   (`memi-tray.exe --probe`) and its sign-in shortcut, changes the port, upgrades and uninstalls. Then the workflow publishes the GitHub release with the installer, its `.sha256` and the
    changelog section.
 
 The workflow can also be run by hand (Actions → release → Run workflow) to get the installer as an artifact

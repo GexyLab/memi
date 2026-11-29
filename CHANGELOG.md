@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 - 2026-11-29
+
+- Status icon in the notification area (`memi-tray.exe`, started at sign-in for every user). It shows whether
+  the service runs and answers (green / amber / grey dot) and notifies when Memi stops. Menu: open the settings
+  in Notepad as administrator (also double-click), open the settings or logs folder, restart or start the
+  service, guide, close. Saved settings are validated, then a click on the notification restarts Memi to
+  apply them. Start menu: *Memi status icon*, *Memi settings*. Installer and uninstaller get the Memi icon.
+
 ## 0.2.1 - 2026-11-28
 
 - `exact` trigger option (`amem learn/edit --exact`, MCP `memory_learn.exact`): the rule fires only on its

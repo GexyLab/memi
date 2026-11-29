@@ -64,6 +64,15 @@ jobs:
           if (-not (Test-Path "$data\memory.db")) { throw 'memory.db is not in the configured data folder' }
           if (-not (([Environment]::GetEnvironmentVariable('Path', 'Machine') -split ';') -contains $app)) { throw 'amem not on the system PATH' }
 
+          # Status icon: what it would show, and its sign-in shortcut
+          $startup = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\StartUp"
+          $probe = "$env:RUNNER_TEMP\memi-probe.txt"
+          $p = Start-Process "$app\memi-tray.exe" -ArgumentList '--probe', "`"$probe`"" -Wait -PassThru
+          Get-Content $probe
+          if ($p.ExitCode -or -not (Select-String -Path $probe -Pattern '^state=Running$' -Quiet)) { throw "tray probe failed ($($p.ExitCode))" }
+          if (-not (Get-ChildItem $startup -Filter 'Memi*.lnk')) { throw 'no sign-in shortcut for the status icon' }
+          "tray processes: $((Get-Process memi-tray -ErrorAction SilentlyContinue | Measure-Object).Count)"
+
           # Config change: new port, restart, back again
           $cfg = Get-Content $cfgFile -Raw | ConvertFrom-Json
           $cfg.server.port = 4790
@@ -85,6 +94,8 @@ jobs:
           for ($i = 0; $i -lt 60 -and (Get-Service memi -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
           if (Get-Service memi -ErrorAction SilentlyContinue) { throw 'service still registered after uninstall' }
           if ((([Environment]::GetEnvironmentVariable('Path', 'Machine') -split ';') -contains $app)) { throw 'PATH entry left after uninstall' }
+          if (Test-Path "$app\memi-tray.exe") { throw 'memi-tray.exe left after uninstall' }
+          if (Get-ChildItem $startup -Filter 'Memi*.lnk') { throw 'sign-in shortcut left after uninstall' }
           if (-not (Test-Path $cfgFile)) { throw 'config removed by uninstall' }
           if (-not (Test-Path "$data\memory.db")) { throw 'data removed by uninstall' }
           'install, config change, upgrade, uninstall: ok'

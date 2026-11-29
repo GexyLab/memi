@@ -131,8 +131,32 @@ Cosa configura l'installer:
 | Log del servizio | `C:\ProgramData\Memi\logs\` (ruotati a 10 MB, 5 file conservati) |
 | Database della memoria | la cartella dei dati che hai scelto (`memory.db` + file WAL) |
 | Servizio Windows | nome `memi`, "Memi (Agentic Memory)", avvio automatico (ritardato), riavviato in caso di errore, eseguito con l'account virtuale `NT SERVICE\memi` (privilegi minimi, non LocalSystem) con accesso in scrittura solo alle cartelle dei dati e dei log |
+| Icona di stato | `memi-tray.exe` nell'area di notifica, avviata all'accesso per ogni utente (cartella Esecuzione automatica) |
+| Menu Start | *Memi* → *Icona di stato di Memi*, *Impostazioni di Memi* |
 
-**Gestire il servizio** (PowerShell come amministratore):
+### Icona di stato
+
+L'icona rotonda con la **M** nell'area di notifica (in basso a destra nella barra delle applicazioni, magari sotto la
+freccia **^**) mostra se Memi funziona. Il pallino è **verde** quando il servizio è attivo e risponde. È **arancio**
+quando è in avvio, in arresto o non risponde, e **grigio** quando è fermo o non installato. Passandoci sopra con il
+mouse vedi lo stato e l'indirizzo. Se Memi si ferma mentre lavori compare una notifica.
+
+Il clic destro apre il menu:
+
+| Voce | Cosa fa |
+|---|---|
+| *Memi x.y.z — attivo · 127.0.0.1:4777* | stato attuale (non cliccabile) |
+| **Apri impostazioni…** (anche doppio clic) | apre `config.json` nel Blocco note come amministratore (Windows chiede conferma, perché il file è in ProgramData) |
+| Apri cartella impostazioni · Apri log | apre `C:\ProgramData\Memi` o la sua cartella `logs` |
+| Riavvia servizio / Avvia servizio | riavvia o avvia `memi` (chiede i permessi di amministratore) |
+| Guida · Chiudi questa icona | questo README · nasconde l'icona fino al prossimo accesso (Memi continua a funzionare) |
+
+Quando salvi `config.json`, l'icona lo controlla (`amem config check`) e mostra una notifica. Se il file è valido,
+clicca la notifica per riavviare Memi e applicare la modifica. Se non lo è, cliccala per vedere l'elenco degli
+errori. Memi continua a funzionare con le impostazioni precedenti finché non viene riavviato. La voce del menu
+Start *Impostazioni di Memi* apre lo stesso editor.
+
+**Gestire il servizio** (PowerShell come amministratore; l'icona di stato copre i casi più comuni):
 
 ```powershell
 Get-Service memi            # status
@@ -144,10 +168,12 @@ Get-Content C:\ProgramData\Memi\logs\memi-service.err.log -Tail 50
 **Installazione silenziosa** (ad es. per gli script):
 `Memi-Setup-<version>.exe /VERYSILENT /SUPPRESSMSGBOXES /TASKS=addtopath /DATADIR="D:\memi-data"`
 
-**Aggiornamento:** esegui l'installer più recente. Ferma il servizio, sostituisce il programma e lo riavvia. La
-configurazione e la memoria vengono mantenute, e la pagina della cartella dei dati viene saltata.
+**Aggiornamento:** esegui l'installer più recente. Chiude l'icona di stato, ferma il servizio, sostituisce il
+programma e riavvia entrambi. La configurazione e la memoria vengono mantenute, e la pagina della cartella dei dati
+viene saltata.
 
-**Disinstallazione:** Impostazioni → App → Memi (Agentic Memory). Rimuove il servizio, il programma e la voce nel PATH.
+**Disinstallazione:** Impostazioni → App → Memi (Agentic Memory). Rimuove il servizio, l'icona di stato e i suoi
+collegamenti, il programma e la voce nel PATH.
 La configurazione (`C:\ProgramData\Memi`) e la cartella dei dati della memoria vengono **mantenute**: eliminale a mano se
 non le vuoi più.
 
@@ -399,15 +425,16 @@ powershell -ExecutionPolicy Bypass -File packaging\build.ps1 # installer in buil
 ```
 
 `build.ps1` scarica Node.js e WinSW una sola volta in `build\cache` e ne verifica gli hash SHA-256. Assembla
-`build\stage`, genera il modello di `config.json` dai valori predefiniti in `src/config.js`, esegue i test con
-il Node.js incluso e compila `packaging/memi.iss`.
+`build\stage` e genera il modello di `config.json` dai valori predefiniti in `src/config.js`. Compila l'icona di
+stato (`packaging/tray/MemiTray.cs`) con il compilatore C# del .NET Framework incluso in Windows; l'immagine
+dell'icona la disegna il programma stesso. Poi esegue i test con il Node.js incluso e compila `packaging/memi.iss`.
 
 **Rilascio:**
 1. Incrementa `version` in `package.json` e aggiungi una sezione `## x.y.z` a `CHANGELOG.md`.
 2. Fai il commit, poi `git tag vx.y.z` e `git push origin main vx.y.z`.
 3. Il [workflow di rilascio](.github/workflows/release.yml) compila l'installer su un runner Windows e lo testa.
-   Il test lo installa, controlla il servizio, il suo account e `/health`, cambia la porta, aggiorna e
-   disinstalla. Poi il workflow pubblica la release su GitHub con l'installer, il suo `.sha256` e la
+   Il test lo installa, controlla il servizio, il suo account e `/health`, controlla l'icona di stato
+   (`memi-tray.exe --probe`) e il suo collegamento di avvio, cambia la porta, aggiorna e disinstalla. Poi il workflow pubblica la release su GitHub con l'installer, il suo `.sha256` e la
    sezione del changelog.
 
 Il workflow può anche essere eseguito a mano (Actions → release → Run workflow) per ottenere l'installer come artefatto

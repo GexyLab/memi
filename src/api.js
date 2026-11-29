@@ -1,9 +1,12 @@
 // One API for every adapter (CLI, MCP, REST, proxy): same verbs, same rules.
-import { learn, feedback, record, edit, getNode, pendingDigest, markDigested, prune } from './store.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { learn, feedback, record, edit, getNode, pendingDigest, markDigested, prune, deleteNode, dropEvents, rowToNode } from './store.js';
 import { recall, render, pendingCount } from './recall.js';
 import { projectKey, currentOs } from './context.js';
-import { open } from './db.js';
+import { open, HOME } from './db.js';
 import { config } from './config.js';
+import { VERSION } from './version.js';
 
 export function ctxFrom(input, who) {
   return {
@@ -64,6 +67,8 @@ export function apiDigest({ all, limit } = {}) {
 }
 
 export const apiDigestDone = ({ ids }) => (markDigested(ids === 'all' ? 'all' : [].concat(ids)), { ok: true });
+export const apiDigestDrop = ({ ids }) => (dropEvents(ids), { ok: true });
+export const apiDelete = ({ id }) => (deleteNode(id), { id, deleted: true });
 export const apiShow = ({ id }) => getNode(id);
 // A new scope gets its key the same way learn does (cwd/project, OS, family), so a node never ends up
 // in a project scope without a project: such a node would match nowhere.
@@ -72,8 +77,28 @@ export function apiEdit({ id, cwd, project, os, ...patch }, who) {
   return edit(id, patch);
 }
 
-export function apiList({ kind, scope, project, status = 'active', from } = {}) {
-  const rows = open().prepare('SELECT id, kind, scope, scope_key, source_family, basis, trust, fired, confirmed, contradicted, status, text FROM nodes ORDER BY kind, scope, created').all();
+// full: every column (why, triggers, dates…), for the Memi window.
+export function apiList({ kind, scope, project, status = 'active', from, full } = {}) {
+  const rows = full ? open().prepare('SELECT * FROM nodes ORDER BY kind, scope, created').all().map(rowToNode)
+    : open().prepare('SELECT id, kind, scope, scope_key, source_family, basis, trust, fired, confirmed, contradicted, status, text FROM nodes ORDER BY kind, scope, created').all();
   return rows.filter((r) => (!kind || r.kind === kind) && (!scope || r.scope === scope) && (!project || r.scope_key === project)
     && (status === 'all' || r.status === status) && (!from || r.source_family === from));
+}
+
+// What is installed and where: the Memi window's About tab, `amem info`.
+export function apiInfo() {
+  const c = config();
+  const db = path.join(HOME, 'memory.db');
+  const size = ['', '-wal'].reduce((n, x) => { try { return n + fs.statSync(db + x).size; } catch { return n; } }, 0);
+  const q = (sql) => open().prepare(sql).get().n;
+  return {
+    version: VERSION, node: process.versions.node, dataDir: HOME, db, dbBytes: size,
+    configFile: c.file, userFile: c.userFile,
+    counts: {
+      active: q("SELECT COUNT(*) n FROM nodes WHERE status = 'active'"),
+      inactive: q("SELECT COUNT(*) n FROM nodes WHERE status != 'active'"),
+      pending: pendingCount(),
+      agents: q('SELECT COUNT(*) n FROM agents WHERE revoked = 0'),
+    },
+  };
 }

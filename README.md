@@ -113,26 +113,27 @@ Requirements: Windows 10 or 11 (64-bit), administrator rights. Node.js is bundle
 1. Download `Memi-Setup-<version>.exe` from [Releases](https://github.com/GexyLab/memi/releases). Optionally,
    check it against the `.sha256` file:
    `(Get-FileHash .\Memi-Setup-<version>.exe -Algorithm SHA256).Hash`
-2. Run it. The wizard is in English or Italian and asks for:
+2. Run it. The wizard is in English, Italian, Russian or Chinese and asks for:
    - **License**: PolyForm Noncommercial (see [License](#license)).
    - **Install folder**: default `C:\Program Files\Memi`.
-   - **Memory data folder**: default `%USERPROFILE%\.agent-memory`, the folder the `amem` command and the
-     hooks already use, so existing memory is kept.
+   - **Memory data folder**: default `%USERPROFILE%\.memi`. If the folder used before version 0.4.0
+     (`%USERPROFILE%\.agent-memory`) is next to it, setup moves it there, so existing memory is kept.
    - **Add `amem` to the system PATH**: lets you type `amem` in any new terminal.
-3. When the wizard finishes, the `memi` service is running. Check it with
-   `Invoke-RestMethod http://127.0.0.1:4777/health`.
+3. When the wizard finishes, the `memi` service is running and *Open Memi* shows the [Memi window](#the-memi-window).
+   You can also check the service with `Invoke-RestMethod http://127.0.0.1:4777/health`.
 
 What the installer sets up:
 
 | Item | Where |
 |---|---|
 | Program, bundled Node.js, service wrapper | `C:\Program Files\Memi\` (`node\node.exe`, `app\`, `memi-service.exe`, `amem.cmd`) |
-| Configuration | `C:\ProgramData\Memi\config.json` (created on first install, never overwritten) |
+| Computer settings | `C:\ProgramData\Memi\config.json` (created on first install, never overwritten) |
+| Personal settings | `settings.json` in the data folder (created when you first change one) |
 | Service logs | `C:\ProgramData\Memi\logs\` (rotated at 10 MB, 5 files kept) |
 | Memory database | the data folder you chose (`memory.db` + WAL files) |
 | Windows service | name `memi`, "Memi (Agentic Memory)", automatic (delayed) start, restarted on failure, runs as the virtual account `NT SERVICE\memi` (least privilege, not LocalSystem) with write access only to the data and log folders |
-| Status icon | `memi-tray.exe` in the notification area, started at sign-in for every user (Startup folder) |
-| Start menu | *Memi* → *Memi status icon*, *Memi settings* |
+| Status icon and Memi window | `memi-tray.exe`: the icon in the notification area, started at sign-in for every user (Startup folder), and the window |
+| Start menu | *Memi*: opens the Memi window (and starts the status icon if it is not running) |
 
 ### Status icon
 
@@ -146,21 +147,37 @@ Right-click opens the menu:
 | Item | Does |
 |---|---|
 | *Memi x.y.z — running · 127.0.0.1:4777* | current state (not clickable) |
-| **Open settings…** (also double-click) | opens `config.json` in Notepad as administrator (Windows asks for confirmation, because the file is in ProgramData) |
+| **Open Memi…** (also double-click) | opens the [Memi window](#the-memi-window) |
 | Open settings folder · Open logs | opens `C:\ProgramData\Memi` or its `logs` folder |
 | Restart service / Start service | restarts or starts `memi` (asks for administrator rights) |
-| Guide · Close this icon | this README · hides the icon until the next sign-in (Memi keeps running) |
+| Guide · Close this icon | this README · hides the icon, and the window, until the next sign-in (Memi keeps running) |
 
-When you save `config.json`, the icon checks it (`amem config check`) and shows a notification. If the file is
-valid, click the notification to restart Memi and apply the change. If it is not, click it to see the list of
-errors. Memi keeps running with the old settings until it is restarted. The Start menu item *Memi settings*
-opens the same editor.
+If you edit `config.json` by hand and save it, the icon checks it (`amem config check`) and shows a notification.
+If the file is valid, click the notification to restart Memi and apply the change. If it is not, click it to see
+the list of errors. Memi keeps running with the old settings until it is restarted.
+
+### The Memi window
+
+Start menu → **Memi**, or double-click the status icon. Closing the window only hides it; the icon and the service
+keep running. Its text is in English, Italian, Chinese (Simplified) or Russian: by default the language of Windows,
+or the one you choose at the top of the *Settings* tab (a preference of your Windows account). Numbers and dates
+follow your Windows regional format.
+
+| Tab | What you do there |
+|---|---|
+| **Settings** | *Your settings*: default agent and model family, duplicate merging, diary retention, when to suggest consolidation, and the recall table (budget, maximum items, minimum score and repeat pause for each moment). They are saved in `settings.json` in the data folder, without administrator rights, and Memi applies them at once (the service picks the file up by itself). *Reset your settings to the computer's values* removes them. *Service (whole computer)*: address, port, network access, allowed host names, request size, proxy on/off, data folder. Saving them asks Windows for administrator rights, checks them, writes `config.json` and restarts the service; a new data folder also gets the service's write access. *Edit JSON file* opens either file in Notepad. |
+| **Memory** | *Rules*: search and filter by kind, scope, status and source; select a rule to edit its text, reason, triggers (keywords, tools, command regexes, file globs, "only on these triggers", "always at session start"), kind and scope. *✓ Right* and *✗ Wrong…* count as your own confirmation or correction. *Retire* / *Restore*; *Delete for good…* removes a rule that is no longer active, with its links. *+ New rule* adds one written by you, which every AI reads as yours. *To consolidate*: the raw diary events waiting for `amem digest`, with what the assistant had said before; mark them done or discard them (turning them into rules stays a job for an AI). *Agents*: the network clients and their tokens; *Add…* creates one and shows its token once, with the REST/MCP address and, with an upstream API, the proxy URL; *Revoke…* can also retire the rules the agent learned. |
+| **Cloud sync** | Coming soon: the same memory on several computers. Today nothing leaves your computer. |
+| **About** | Version, service state with *Restart service*, where the program, both settings files, the memory and the logs are (*Open* shows them in Explorer), how many rules and events there are, the bundled Node.js version. *Check for updates* asks GitHub for the latest release, only when you press it. Links to the guide, the changelog, the license, the third-party notices and the issue tracker. |
+
+The window works through the bundled Node.js and `amem rpc` (one JSON request on standard input, one JSON answer),
+so it uses the same code and checks as the `amem` command, and it works even when the service is stopped.
 
 **Managing the service** (PowerShell as administrator; the status icon covers the common cases):
 
 ```powershell
 Get-Service memi            # status
-Restart-Service memi        # after editing config.json
+Restart-Service memi        # after editing config.json by hand
 Stop-Service memi; Start-Service memi
 Get-Content C:\ProgramData\Memi\logs\memi-service.err.log -Tail 50
 ```
@@ -169,10 +186,13 @@ Get-Content C:\ProgramData\Memi\logs\memi-service.err.log -Tail 50
 `Memi-Setup-<version>.exe /VERYSILENT /SUPPRESSMSGBOXES /TASKS=addtopath /DATADIR="D:\memi-data"`
 
 **Upgrade:** run the newer installer. It closes the status icon, stops the service, replaces the program and
-starts both again. The configuration and the memory are kept, and the data-folder page is skipped.
+starts both again. The configuration and the memory are kept, and the data-folder page is skipped. Upgrading from
+0.3.0 or older also moves the data folder `%USERPROFILE%\.agent-memory` to `%USERPROFILE%\.memi` and updates
+`dataDir`; if a program still has the memory open (for example an AI client's MCP server), the old folder stays in
+use and the move is tried again at the next upgrade. The old Start menu folder and sign-in shortcut are replaced.
 
-**Uninstall:** Settings → Apps → Memi (Agentic Memory). This removes the service, the status icon and its shortcuts,
-the program and the PATH entry.
+**Uninstall:** Settings → Apps → Memi (Agentic Memory). This removes the service, the status icon, the window and
+their shortcuts, the program and the PATH entry.
 The configuration (`C:\ProgramData\Memi`) and the memory data folder are **kept**: delete them by hand if you
 want them gone.
 
@@ -182,29 +202,39 @@ want them gone.
 
 ## Configuration
 
-Memi reads one JSON file, looked up in this order:
+The easiest way to change settings is the *Settings* tab of the [Memi window](#the-memi-window). Underneath, Memi
+reads settings in layers, each overriding the previous one:
 
-1. the path in the environment variable `MEMI_CONFIG`;
-2. `%ProgramData%\Memi\config.json` (Windows, written by the installer);
-3. `~/.agent-memory/config.json`;
-4. none: built-in defaults.
+1. **built-in defaults**;
+2. **the computer file**, the first one found of: the path in the environment variable `MEMI_CONFIG`;
+   `%ProgramData%\Memi\config.json` (Windows, written by the installer); `~/.memi/config.json` (or the older
+   `~/.agent-memory/config.json`). It can hold every setting, and it is the only place for the service settings
+   (`dataDir`, `server.*`, `proxy.*`);
+3. **your personal file**, `settings.json` in the data folder. It may hold only the personal groups
+   (`identity`, `recall`, `learn`, `diary`). Because it sits next to the memory, the service reads it too, and a
+   running service picks up its changes within a second, without a restart;
+4. **environment variables** (below).
 
-The service, the `amem` command and the hooks all find the same file, so they share the same data folder.
-After editing, check the file and restart the service:
+The service, the `amem` command and the hooks all find the same files, so they share the same data folder.
+From the command line:
 
 ```powershell
-amem config check        # "config ok: …" or the list of every problem
-Restart-Service memi     # as administrator
+amem config check                               # "config ok: …" or the list of every problem
+amem config set recall.budget.tool 1200         # a personal setting → settings.json
+amem config set server.port 4780 --machine      # a computer setting → config.json (as administrator)
+amem config unset recall.budget.tool            # back to the computer's value
+Restart-Service memi                            # after changing a computer setting (as administrator)
 ```
 
-`amem config` prints the effective settings, `amem config path` the file in use, `amem config defaults` the
-defaults. Keys starting with `_` are ignored, so use them for notes (JSON has no comments). Unknown keys,
-wrong types and out-of-range values are errors that name the setting. Settings you leave out keep their
-default.
+`amem config set` and `unset` check the whole result before writing and keep the other keys and your notes.
+`amem config` prints the effective settings, `amem config path` the computer file in use, `amem config defaults`
+the defaults. Keys starting with `_` are ignored, so use them for notes (JSON has no comments). Unknown keys,
+wrong types and out-of-range values are errors that name the setting and the file. Settings you leave out keep
+their default.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `dataDir` | `~/.agent-memory` | Folder of `memory.db`. `~` and `%VAR%` are expanded; use an absolute path for the service. |
+| `dataDir` | `~/.memi` (or `~/.agent-memory` while only that one exists) | Folder of `memory.db` and of your `settings.json`. `~` and `%VAR%` are expanded; use an absolute path for the service. |
 | `server.host` | `127.0.0.1` | Address the HTTP service listens on. |
 | `server.port` | `4777` | TCP port for REST, MCP over HTTP and the proxy. |
 | `server.allowRemote` | `false` | Must be `true` to listen on a non-loopback address (e.g. `0.0.0.0`). |
@@ -223,10 +253,11 @@ default.
 Environment variables override the file: `AMEM_HOME` (data folder), `AMEM_PORT` (port), `AMEM_AGENT` /
 `AMEM_FAMILY` (identity), `MEMI_CONFIG` (config file).
 
-**Changing `dataDir` on an installed service:** the service account needs write access to the new folder.
-In PowerShell as administrator run
+**Changing `dataDir` on an installed service:** the service account needs write access to the new folder. The
+Memi window grants it when you save a new folder. By hand, in PowerShell as administrator, run
 `icacls "D:\new\folder" /grant "NT SERVICE\memi:(OI)(CI)M" /T`, then `Restart-Service memi`.
-Re-running the installer does the same for the configured folder.
+Re-running the installer does the same for the configured folder. `memory.db` is not moved for you: move it
+yourself, or Memi starts with an empty memory in the new folder.
 
 **Exposing Memi to other machines** is off by default and needs `"host": "0.0.0.0"`, `"allowRemote": true`, the
 names clients use in `allowedHosts`, and a firewall rule. Every request still needs an agent token, but
@@ -376,15 +407,19 @@ instructions. It has no triggers, so it is the weakest option: refresh it now an
 |---|---|
 | `amem learn "<condition → action>" --why "<reason>" --basis user-correction` | store a rule; options `--scope person\|env\|project\|agent`, `--kind rule\|fact\|pointer\|open`, `--kw a,b`, `--cmd <regex>`, `--path <glob>`, `--tool Bash`, `--always`, `--exact` (triggers only, no word overlap), `--supersedes <id>`, `--see <id>`, `--expires <iso date>`, `--force` |
 | `amem ok <id> [--user] ["reason"]` · `amem no <id> "reason" [--user]` | confirm / contradict (`--user`: you said so) |
-| `amem edit <id> [--text …] [--why …] [--kw …] [--cmd …] [--path …] [--exact[=false]] [--scope … [--project <key>]]` · `amem retire <id>` | change / retire a rule (a new `--scope project` takes the current repo or `--project`) |
+| `amem edit <id> [--text …] [--why …] [--kw …] [--cmd …] [--path …] [--exact[=false]] [--scope … [--project <key>]]` | change a rule (a new `--scope project` takes the current repo or `--project`) |
+| `amem retire <id>` · `amem restore <id>` · `amem delete <id>` | retire / reactivate a rule · delete a rule that is no longer active, for good |
 | `amem recall "<request>" [--command …] [--path …] [--cwd …] [--json]` | what would be injected now (dry run) |
 | `amem record correction\|approval\|observation\|summary "<text>"` | add a diary event |
-| `amem digest [--all] [--json]` · `amem digest done <ids…\|all>` | events waiting for consolidation / mark them done |
-| `amem list [--kind …] [--scope …] [--project …] [--from <family>] [--status all]` · `amem show <id>` | browse memory |
+| `amem digest [--all] [--json]` · `amem digest done <ids…\|all>` · `amem digest drop <ids…>` | events waiting for consolidation / mark them done / delete them |
+| `amem list [--kind …] [--scope …] [--project …] [--from <family>] [--status all] [--json]` · `amem show <id>` | browse memory (`--json`: every field) |
 | `amem agent add\|list\|revoke …` | identities and tokens |
 | `amem export [--project …] [--family …]` | static snapshot |
 | `amem serve [--port <n>] [--host <addr>]` | run the HTTP service in the foreground (the Windows service does this) |
 | `amem config [check\|path\|defaults]` | effective settings, validation, file location, defaults |
+| `amem config set <key> <value> [<key> <value>…] [--user\|--machine]` · `amem config unset <key>… [--user\|--machine]` | change settings (see [Configuration](#configuration)); personal groups go to `settings.json` by default |
+| `amem info [--json]` | version, files, numbers of rules, events and agents |
+| `amem rpc` | JSON bridge used by the Memi window: one request (or an array) on standard input, one JSON answer |
 | `amem project` · `amem version` | project key of the current folder · version |
 
 ## HTTP API
@@ -425,16 +460,25 @@ powershell -ExecutionPolicy Bypass -File packaging\build.ps1 # installer in buil
 
 `build.ps1` downloads Node.js and WinSW once into `build\cache` and checks their SHA-256 hashes. It assembles
 `build\stage` and generates the `config.json` template from the defaults in `src/config.js`. It compiles the status
-icon (`packaging/tray/MemiTray.cs`) with the .NET Framework C# compiler that ships with Windows; the icon image is
-drawn by the program itself. Then it runs the tests with the bundled Node.js and compiles `packaging/memi.iss`.
+icon and the Memi window (`packaging/tray/*.cs`: `Program`, `Tray`, `MainWindow` with the Settings tab,
+`MemoryPage`, `AboutPage` with the Cloud tab, `Core` with the `amem rpc` bridge, `Ui`, `Art`, and `Strings` with the
+English, Italian, Chinese and Russian text) with the .NET Framework C# compiler that ships with Windows (C# 5,
+UTF-8 sources); the icon image is drawn by the program itself. Then it runs the tests with the bundled Node.js and
+compiles `packaging/memi.iss`. Inno Setup's Russian and Chinese (Simplified) messages are used when the compiler
+has them.
+
+To try the window without installing: build `memi-tray.exe` into a folder that also holds `node\node.exe` and
+`app` (a link to this repository), set `MEMI_CONFIG` to a throw-away config file and `MEMI_TRAY_ID` to any text (a
+separate icon next to the installed one), then run `memi-tray.exe --open`.
 
 **Releasing:**
 1. Bump `version` in `package.json` and add a `## x.y.z` section to `CHANGELOG.md`.
 2. Commit, then `git tag vx.y.z` and `git push origin main vx.y.z`.
 3. The [release workflow](.github/workflows/release.yml) builds the installer on a Windows runner and tests it.
    The test installs it, checks the service, its account and `/health`, checks the status icon
-   (`memi-tray.exe --probe`) and its sign-in shortcut, changes the port, upgrades and uninstalls. Then the workflow publishes the GitHub release with the installer, its `.sha256` and the
-   changelog section.
+   (`memi-tray.exe --probe`), its sign-in shortcut and the Start menu entry, checks that `--open` never starts a
+   second icon, checks `amem rpc` and the personal settings file, changes the port, upgrades and uninstalls. Then
+   the workflow publishes the GitHub release with the installer, its `.sha256` and the changelog section.
 
 The workflow can also be run by hand (Actions → release → Run workflow) to get the installer as an artifact
 without releasing.

@@ -7,8 +7,8 @@ import { norm, tokens, stem, globToRegex, normPath, commandParts } from './text.
 const FAMILY_NAME = { claude: 'Claude', chatgpt: 'ChatGPT', openai: 'ChatGPT', deepseek: 'DeepSeek', gemini: 'Gemini', local: 'a local model', lilos: 'a lilOS agent' };
 export const familyName = (f) => FAMILY_NAME[f] || f;
 
-const { budget: BUDGET, maxItems: MAX_ITEMS, minScore: MIN_SCORE } = config().recall;
-const REPEAT_MS = Object.fromEntries(Object.entries(config().recall.repeatMinutes).map(([k, m]) => [k, m * 60e3]));
+// Who wrote it in the Memi window: the person, so every AI reads it as its own.
+export const USER_FAMILY = 'user';
 
 function inScope(n, ctx) {
   switch (n.scope) {
@@ -21,10 +21,11 @@ function inScope(n, ctx) {
 }
 
 // Trust as seen by this reader: lessons of another AI stay low until the user or this family confirms them.
-// A user confirmation counts only for the family that heard it ('user:<family>').
+// A user confirmation counts only for the family that heard it ('user:<family>'), except one given in the
+// Memi window ('user:user'), which counts for every family.
 export function trustFor(n, family) {
-  const foreign = n.source_family !== family;
-  const low = foreign && !n.confirmed_by.some((x) => x === family || x === `user:${family}`);
+  const foreign = n.source_family !== family && n.source_family !== USER_FAMILY;
+  const low = foreign && !n.confirmed_by.some((x) => x === family || x === `user:${family}` || x === `user:${USER_FAMILY}`);
   return { foreign, low, trust: low ? Math.min(n.trust, 0.35) : n.trust };
 }
 
@@ -71,6 +72,8 @@ function match(n, ctx) {
 
 export function recall(ctx) {
   const db = open();
+  const { budget: BUDGET, maxItems: MAX_ITEMS, minScore: MIN_SCORE, repeatMinutes } = config().recall; // may change while running
+  const REPEAT_MS = Object.fromEntries(Object.entries(repeatMinutes).map(([k, m]) => [k, m * 60e3]));
   const ev = ctx.event;
   const proxy = ev === 'proxy'; // stateless: everything relevant goes in every request
   const qStems = new Set(tokens(ctx.prompt || ctx.query || '').map(stem));

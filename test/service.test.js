@@ -166,3 +166,78 @@ test('exact rules fire on their triggers only, not on words shared with the text
   apiEdit({ id: r.id, triggers: { exact: false } }, claude);
   assert.match(ask('build the console package exe'), new RegExp(r.id));
 });
+
+test('config layers: personal file over computer file, computer keys refused there, changes validated first', async () => {
+  const { loadConfig, changeConfig } = await import('../src/config.js');
+  const dir = fs.mkdtempSync(path.join(HOME, 'layers-'));
+  const file = path.join(dir, 'config.json');
+  const env = { MEMI_CONFIG: file };
+  fs.writeFileSync(file, JSON.stringify({ _help: 'note', dataDir: dir, server: { port: 5010 }, recall: { budget: { tool: 700 } } }));
+  const user = path.join(dir, 'settings.json');
+  fs.writeFileSync(user, JSON.stringify({ _mine: 'note', recall: { budget: { tool: 300 } }, identity: { family: 'gemini' } }));
+  let c = loadConfig(env);
+  assert.equal(c.userFile, user);
+  assert.equal(c.recall.budget.tool, 300);
+  assert.equal(c.recall.budget.session, 3200);
+  assert.equal(c.identity.family, 'gemini');
+  assert.equal(c.identity.agent, 'claude-code');
+  fs.writeFileSync(user, JSON.stringify({ server: { port: 1 } }));
+  assert.throws(() => loadConfig(env), /"server" is a computer setting/);
+  fs.writeFileSync(user, JSON.stringify({ learn: { mergeSimilarity: 'x' } }));
+  assert.throws(() => loadConfig(env), /learn\.mergeSimilarity" must be a number.*settings\.json/);
+  fs.rmSync(user);
+
+  assert.equal(changeConfig({ values: { 'recall.minScore.tool': 0.5, 'recall.budget.session': 100 } }, env).target, 'user');
+  assert.equal(loadConfig(env).recall.minScore.tool, 0.5);
+  assert.throws(() => changeConfig({ target: 'user', values: { 'server.port': 5011 } }, env), /computer setting/);
+  assert.throws(() => changeConfig({ values: { 'server.port': 70000 } }, env), /server\.port/);
+  assert.throws(() => changeConfig({ values: { 'server.nope': 1 } }, env), /unknown setting/);
+  assert.throws(() => changeConfig({ values: { recall: 1 } }, env), /is a group/);
+  assert.equal(loadConfig(env).server.port, 5010); // refused changes wrote nothing
+  assert.equal(changeConfig({ values: { 'server.port': 5011, 'server.allowedHosts': ['a.test'] } }, env).target, 'machine');
+  const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.equal(doc._help, 'note'); assert.equal(doc.server.port, 5011); assert.equal(doc.recall.budget.tool, 700);
+  changeConfig({ unset: ['recall.minScore.tool', 'recall.budget.session'] }, env);
+  assert.deepEqual(JSON.parse(fs.readFileSync(user, 'utf8')), {});
+  assert.equal(loadConfig(env).recall.minScore.tool, 0.3);
+});
+
+test('a running process picks up personal settings changes', async () => {
+  const { config } = await import('../src/config.js');
+  const before = config().diary.digestNotice;
+  fs.writeFileSync(config().userFile, JSON.stringify({ diary: { digestNotice: before + 5 } }));
+  await new Promise((r) => setTimeout(r, 1100));
+  assert.equal(config().diary.digestNotice, before + 5);
+  fs.writeFileSync(config().userFile, JSON.stringify({ server: { port: 1 } })); // invalid: kept the last good ones
+  await new Promise((r) => setTimeout(r, 1100));
+  assert.equal(config().diary.digestNotice, before + 5);
+  fs.rmSync(config().userFile);
+  await new Promise((r) => setTimeout(r, 1100));
+  assert.equal(config().diary.digestNotice, before);
+});
+
+test('rpc bridge for the Memi window: batch, rules written there trusted by every AI, delete only when retired', () => {
+  const rpc = (req) => JSON.parse(execFileSync(process.execPath, ['--no-warnings', path.join(ROOT, 'bin/amem.js'), 'rpc'], { input: JSON.stringify(req), env: { ...process.env } }).toString());
+  const [learned, info] = rpc([{ method: 'learn', params: { text: 'Invoices go in the shared folder, never by mail', kw: ['fattura', 'invoice'] } }, { method: 'info' }]);
+  assert.equal(learned.ok, true); assert.equal(info.ok, true);
+  assert.match(info.result.version, /^\d+\.\d+\.\d+/);
+  const id = learned.result.id;
+  for (const who of [claude, deepseek]) {
+    const t = apiRecall({ event: 'prompt', prompt: 'manda la fattura', dryRun: true }, who).text;
+    assert.ok(t.includes(`[${id}] Invoices`), t); // no "another AI" label
+  }
+  const node = rpc({ method: 'list' }).result.find((n) => n.id === id);
+  assert.equal(node.source_family, 'user'); assert.deepEqual(node.triggers.kw, ['fattura', 'invoice']);
+  assert.match(rpc({ method: 'delete', params: { id } }).error, /retire it/);
+  assert.equal(rpc({ method: 'retire', params: { id } }).result.status, 'retired');
+  assert.equal(rpc({ method: 'restore', params: { id } }).result.status, 'active');
+  rpc({ method: 'retire', params: { id } });
+  assert.equal(rpc({ method: 'delete', params: { id } }).ok, true);
+  assert.equal(rpc({ method: 'show', params: { id } }).result, null);
+  assert.match(rpc({ method: 'nope' }).error, /unknown method/);
+  const cfg = rpc({ method: 'configGet' }).result;
+  assert.equal(cfg.values.server.port, 4777); assert.ok(cfg.personal.includes('recall'));
+  const a = rpc({ method: 'agentAdd', params: { id: 'win-test', family: 'Local', upstream: 'http://127.0.0.1:1' } }).result;
+  assert.match(a.token, /^amem_/); assert.match(a.proxy, /\/p\/amem_.*\/v1$/);
+  assert.equal(rpc({ method: 'agents' }).result.find((x) => x.id === 'win-test').family, 'local');
+});

@@ -166,6 +166,23 @@ export function pendingDigest({ all = false, limit = 80 } = {}) {
   return rows;
 }
 
+// Removes raw events for good (the window's "Discard").
+export function dropEvents(ids) {
+  const del = open().prepare('DELETE FROM events WHERE id = ?');
+  for (const id of [].concat(ids)) del.run(Number(id));
+}
+
+// Removes a node for good: only one that is no longer active (retire it first), with its links.
+export function deleteNode(id) {
+  const n = getNode(id);
+  if (!n) throw new Error(`no node ${id}`);
+  if (n.status === 'active') throw new Error(`node ${id} is active: retire it before deleting it`);
+  const db = open();
+  db.prepare('DELETE FROM edges WHERE src = ? OR dst = ?').run(id, id);
+  db.prepare('DELETE FROM injected WHERE node = ?').run(id);
+  db.prepare('DELETE FROM nodes WHERE id = ?').run(id);
+}
+
 export function markDigested(ids) {
   const db = open();
   if (ids === 'all') db.prepare('UPDATE events SET digested = 1 WHERE digested = 0').run();

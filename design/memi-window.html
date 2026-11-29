@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Memi window — proposal</title>
+<style>
+  :root { --brand:#4B57D6; --green:#22A55B; --amber:#E89A1E; --gray:#8A9099; --line:#e3e5ea; --muted:#5d6470; --bg:#f4f5f8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.5 "Segoe UI", system-ui, sans-serif; color:#1d2129; background:var(--bg); }
+  main { max-width:1040px; margin:0 auto; padding:32px 24px 64px; }
+  h1 { font-size:26px; margin:0 0 4px; } h2 { font-size:19px; margin:40px 0 10px; }
+  .lead { color:var(--muted); margin:0 0 24px; max-width:760px; }
+  code { font:12.5px Consolas, monospace; background:#e9ebf0; padding:1px 5px; border-radius:4px; }
+
+  /* window mock */
+  .win { width:860px; margin:0 auto; background:#fff; border:1px solid #c9ccd3; border-radius:8px; box-shadow:0 12px 40px rgba(20,25,40,.18); overflow:hidden; }
+  .title { display:flex; align-items:center; gap:8px; height:34px; padding:0 0 0 12px; font-size:12px; background:#f3f3f3; }
+  .title .sp { flex:1; } .title span.b { width:46px; text-align:center; color:#444; }
+  .logo { width:16px; height:16px; border-radius:50%; background:var(--brand); color:#fff; font:700 10px/16px "Segoe UI"; text-align:center; }
+  .tabs { display:flex; gap:2px; padding:0 12px; background:#f3f3f3; border-bottom:1px solid var(--line); }
+  .tab { padding:8px 16px; cursor:pointer; border:1px solid transparent; border-bottom:none; border-radius:6px 6px 0 0; color:#333; user-select:none; }
+  .tab.on { background:#fff; border-color:var(--line); margin-bottom:-1px; font-weight:600; }
+  .pane { display:none; height:520px; padding:16px 18px; overflow:auto; }
+  .pane.on { display:block; }
+  .foot { display:flex; gap:8px; align-items:center; padding:10px 18px; border-top:1px solid var(--line); background:#fafafa; }
+  .foot .sp { flex:1; }
+  .btn { display:inline-block; padding:4px 14px; border:1px solid #b9bdc6; border-radius:4px; background:#fdfdfd; font-size:13px; white-space:nowrap; }
+  .btn.pri { background:var(--brand); border-color:var(--brand); color:#fff; }
+  .btn.dis { color:#a0a4ab; border-color:#d6d8dd; }
+  .shield::before { content:"🛡 "; font-size:11px; }
+  fieldset { border:1px solid var(--line); border-radius:6px; margin:0 0 14px; padding:8px 14px 12px; }
+  legend { padding:0 6px; font-weight:600; }
+  .note { color:var(--muted); font-size:12px; }
+  .grid { display:grid; grid-template-columns:170px 1fr 170px 1fr; gap:8px 12px; align-items:center; }
+  .in { border:1px solid #c3c7cf; border-radius:4px; padding:3px 7px; background:#fff; font-size:13px; min-height:26px; }
+  .in.sel::after { content:" ▾"; float:right; color:#777; }
+  table { border-collapse:collapse; width:100%; font-size:13px; }
+  th { text-align:left; font-weight:600; color:#444; background:#f6f7f9; }
+  th, td { border-bottom:1px solid var(--line); padding:4px 8px; }
+  td.n { text-align:right; font-variant-numeric:tabular-nums; }
+  .chk::before { content:"☐ "; } .chk.y::before { content:"☑ "; color:var(--brand); }
+  .seg { display:inline-flex; border:1px solid #c3c7cf; border-radius:5px; overflow:hidden; margin-bottom:10px; }
+  .seg span { padding:3px 12px; font-size:13px; border-right:1px solid #c3c7cf; } .seg span:last-child { border:none; }
+  .seg span.on { background:var(--brand); color:#fff; }
+  .filters { display:flex; gap:8px; margin-bottom:8px; } .filters .in { min-width:110px; }
+  .list tr.sel td { background:#e6e9fb; }
+  .pill { font-size:11px; padding:0 6px; border-radius:8px; background:#eef0f4; color:#444; }
+  .detail { margin-top:10px; border:1px solid var(--line); border-radius:6px; padding:10px 12px; display:grid; grid-template-columns:110px 1fr; gap:6px 10px; font-size:13px; }
+  .row-btns { grid-column:1 / -1; display:flex; gap:6px; margin-top:4px; }
+  .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:6px; vertical-align:1px; }
+  .kv { display:grid; grid-template-columns:190px 1fr auto; gap:6px 12px; align-items:center; font-size:13px; }
+  .kv .p { font:12px Consolas, monospace; color:#333; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .soon { text-align:center; padding-top:34px; color:#444; }
+  .soon .big { width:64px; height:64px; margin:0 auto 12px; border-radius:50%; background:#eef0fb; color:var(--brand); font-size:30px; line-height:64px; }
+  .ghost { opacity:.5; pointer-events:none; max-width:520px; margin:22px auto 0; text-align:left; }
+  .links a { margin-right:14px; color:var(--brand); text-decoration:none; }
+
+  /* decisions */
+  .dec { background:#fff; border:1px solid var(--line); border-radius:8px; padding:14px 18px; margin:0 0 12px; }
+  .dec h3 { margin:0 0 6px; font-size:15px; }
+  .dec h3 b { display:inline-block; min-width:26px; height:26px; line-height:26px; text-align:center; border-radius:50%; background:var(--brand); color:#fff; margin-right:8px; font-size:13px; }
+  .dec ul { margin:6px 0; padding-left:20px; } .dec li { margin:2px 0; }
+  .rec { border-left:3px solid var(--green); padding:4px 10px; background:#f1faf4; margin-top:8px; }
+  .rec::before { content:"Recommendation: "; font-weight:600; color:#1b7f45; }
+  .flow { background:#fff; border:1px solid var(--line); border-radius:8px; padding:12px 18px; }
+  .flow li { margin:3px 0; }
+</style>
+</head>
+<body>
+<main>
+<h1>Memi window</h1>
+<p class="lead">A window with four tabs — Settings, Memory, Cloud sync, About — opened from the <b>Memi</b> entry in the
+Start menu (and from the status icon). Below: a clickable mock-up (Italian UI, as on an Italian Windows; English otherwise),
+then how it works and the open decisions, each with a recommendation.</p>
+
+<div class="win">
+  <div class="title"><div class="logo">M</div>Memi<div class="sp"></div><span class="b">—</span><span class="b">☐</span><span class="b">✕</span></div>
+  <div class="tabs">
+    <div class="tab on" data-t="s">Impostazioni</div>
+    <div class="tab" data-t="m">Memoria</div>
+    <div class="tab" data-t="c">Sincronizzazione cloud</div>
+    <div class="tab" data-t="i">Informazioni</div>
+  </div>
+
+  <!-- SETTINGS -->
+  <div class="pane on" id="p-s">
+    <fieldset>
+      <legend>Le tue impostazioni</legend>
+      <div class="note" style="margin-bottom:8px">Valgono per la tua memoria (Eugenio). Salvate in <code>C:\Users\Eugenio\.agent-memory\settings.json</code>, senza permessi di amministratore; il servizio le applica subito.</div>
+      <div class="grid">
+        <div>Agente predefinito</div><div class="in">claude-code</div>
+        <div>Famiglia di modelli</div><div class="in sel">claude</div>
+        <div>Somiglianza per unire</div><div class="in">0.75</div>
+        <div>Conserva eventi per</div><div class="in">60 giorni</div>
+        <div>Avvisa di consolidare dopo</div><div class="in">8 eventi</div>
+        <div></div><div></div>
+      </div>
+      <div style="margin:12px 0 4px;font-weight:600">Richiamo (quanto viene mostrato all'IA, per momento)</div>
+      <table>
+        <tr><th>Momento</th><th>Budget (caratteri)</th><th>Max voci</th><th>Punteggio min.</th><th>Non ripetere per (min)</th></tr>
+        <tr><td>Inizio sessione</td><td class="n">3200</td><td class="n">30</td><td class="n">—</td><td class="n">—</td></tr>
+        <tr><td>Sotto-agente</td><td class="n">1200</td><td class="n">8</td><td class="n">—</td><td class="n">—</td></tr>
+        <tr><td>Messaggio</td><td class="n">1600</td><td class="n">6</td><td class="n">0.20</td><td class="n">45</td></tr>
+        <tr><td>Strumento</td><td class="n">900</td><td class="n">4</td><td class="n">0.30</td><td class="n">10</td></tr>
+        <tr><td>Domanda (recall)</td><td class="n">2400</td><td class="n">12</td><td class="n">0.12</td><td class="n">—</td></tr>
+        <tr><td>Proxy</td><td class="n">2600</td><td class="n">14</td><td class="n">0.20</td><td class="n">—</td></tr>
+      </table>
+    </fieldset>
+    <fieldset>
+      <legend>Servizio (tutto il computer) <span class="pill">richiede amministratore</span></legend>
+      <div class="grid">
+        <div>Indirizzo</div><div class="in">127.0.0.1</div>
+        <div>Porta</div><div class="in">4777</div>
+        <div>Cartella dei dati</div><div class="in">C:/Users/Eugenio/.agent-memory &nbsp;…</div>
+        <div>Corpo richiesta max</div><div class="in">8 MB</div>
+        <div class="chk">Accesso dalla rete</div><div class="note">solo con un indirizzo non locale</div>
+        <div class="chk y">Proxy attivo</div><div></div>
+        <div>Host consentiti</div><div class="in" style="grid-column:2 / -1">(nessuno)</div>
+      </div>
+    </fieldset>
+  </div>
+
+  <!-- MEMORY -->
+  <div class="pane" id="p-m">
+    <div class="seg"><span class="on">Regole (42)</span><span>Da consolidare (8)</span><span>Agenti (3)</span></div>
+    <div class="filters">
+      <div class="in" style="flex:1">🔍 cerca nel testo…</div>
+      <div class="in sel">Tutti i tipi</div><div class="in sel">Tutti gli ambiti</div><div class="in sel">Attive</div><div class="in sel">Ogni fonte</div>
+    </div>
+    <table class="list">
+      <tr><th>ID</th><th>Tipo</th><th>Ambito</th><th>Fonte</th><th>Fiducia</th><th>Usata</th><th>+/−</th><th>Testo</th></tr>
+      <tr><td>9e46f</td><td>core</td><td>persona</td><td>claude</td><td class="n">0.95</td><td class="n">31</td><td>+4 −0</td><td>User: Eugenio Liguori, sole author of lilOS…</td></tr>
+      <tr class="sel"><td>27395</td><td>rule</td><td>persona</td><td>claude</td><td class="n">0.93</td><td class="n">18</td><td>+3 −0</td><td>Way of deciding: for anything new, propose first…</td></tr>
+      <tr><td>b882c</td><td>rule</td><td>persona</td><td>claude</td><td class="n">0.81</td><td class="n">12</td><td>+2 −1</td><td>Writing anything (code, identifiers…) → English…</td></tr>
+      <tr><td>a1c07</td><td>fact</td><td>progetto: memi</td><td>chatgpt</td><td class="n">0.50</td><td class="n">2</td><td>+0 −0</td><td>Release workflow builds with Inno Setup 6…</td></tr>
+    </table>
+    <div class="detail">
+      <div>Testo</div><div class="in">Way of deciding: for anything new, propose first (often an HTML render in design/*.html)…</div>
+      <div>Perché</div><div class="in">the user decides; build only after an explicit go</div>
+      <div>Parole chiave</div><div class="in">proposal, design, decide</div>
+      <div>Comando / percorso</div><div class="in">—</div>
+      <div>Ambito</div><div class="in sel">persona</div>
+      <div class="row-btns"><span class="btn">✓ Confermata</span><span class="btn">✗ Sbagliata…</span><span class="btn">Ritira</span><span class="sp" style="flex:1"></span><span class="btn">+ Nuova regola</span><span class="btn pri">Salva modifiche</span></div>
+    </div>
+  </div>
+
+  <!-- CLOUD -->
+  <div class="pane" id="p-c">
+    <div class="soon">
+      <div class="big">☁</div>
+      <div style="font-size:17px;font-weight:600">Sincronizzazione in cloud: in arrivo</div>
+      <div class="note" style="max-width:500px;margin:6px auto 0">Per avere la stessa memoria su più computer. Oggi Memi resta tutto su questo computer: nulla viene inviato in rete.</div>
+      <div class="ghost">
+        <fieldset><legend>Account</legend><div class="grid"><div>Stato</div><div class="in">non collegato</div><div></div><div><span class="btn">Collega…</span></div></div></fieldset>
+        <fieldset><legend>Sincronizzazione</legend><div class="chk">Sincronizza automaticamente</div><div class="note">Ultima sincronizzazione: mai · Dispositivi: 1</div></fieldset>
+      </div>
+    </div>
+  </div>
+
+  <!-- ABOUT -->
+  <div class="pane" id="p-i">
+    <div style="display:flex;gap:14px;align-items:center;margin-bottom:14px">
+      <div class="logo" style="width:56px;height:56px;font-size:30px;line-height:56px">M</div>
+      <div><div style="font-size:18px;font-weight:600">Memi (Agentic Memory) 0.4.0</div>
+      <div><span class="dot" style="background:var(--green)"></span>Servizio attivo · 127.0.0.1:4777 &nbsp;<span class="btn shield">Riavvia</span></div></div>
+    </div>
+    <div class="kv">
+      <div>Programma</div><div class="p">C:\Program Files\Memi</div><span class="btn">Apri</span>
+      <div>Impostazioni del computer</div><div class="p">C:\ProgramData\Memi\config.json</div><span class="btn">Apri</span>
+      <div>Le tue impostazioni</div><div class="p">C:\Users\Eugenio\.agent-memory\settings.json</div><span class="btn">Apri</span>
+      <div>Memoria</div><div class="p">C:\Users\Eugenio\.agent-memory\memory.db · 1,2 MB</div><span class="btn">Apri</span>
+      <div>Log</div><div class="p">C:\ProgramData\Memi\logs</div><span class="btn">Apri</span>
+      <div>Contenuto</div><div>42 regole attive · 8 eventi da consolidare · 3 agenti</div><div></div>
+      <div>Node.js incluso</div><div>24.22.3</div><div></div>
+    </div>
+    <div style="margin-top:16px"><span class="btn">Verifica aggiornamenti</span> <span class="note">&nbsp;contatta GitHub solo quando lo premi</span></div>
+    <div class="links" style="margin-top:16px"><a>Guida</a><a>Novità</a><a>Licenza</a><a>Componenti di terze parti</a><a>Segnala un problema</a></div>
+    <div class="note" style="margin-top:14px">© Eugenio Liguori · PolyForm Noncommercial 1.0.0</div>
+  </div>
+
+  <div class="foot" id="foot"><span class="btn">Modifica file JSON…</span><div class="sp"></div><span class="btn">Annulla</span><span class="btn pri shield">Salva</span></div>
+</div>
+<p class="note" style="text-align:center">Click the tabs. The footer (Save/Cancel) is shown only on the Settings tab; the shield appears on Save only when a service setting changed.</p>
+
+<h2>How it works</h2>
+<div class="flow"><ul>
+  <li><b>One program.</b> The window lives inside <code>memi-tray.exe</code>, the process that already draws the status icon (one per signed-in user). The Start menu entry <b>Memi</b> runs <code>memi-tray.exe --open</code>: if the icon is already running it is asked to show the window (a named event), otherwise the icon starts and opens it. A second click brings the same window to the front.</li>
+  <li><b>Opening it.</b> Start menu → <b>Memi</b>; status icon: double-click or the new bold menu item <i>Open Memi…</i>. Closing the window only hides it: the icon and the service keep running.</li>
+  <li><b>No new logic in C#.</b> The window reads and writes everything through the bundled Node.js and the <code>amem</code> CLI, with new machine-readable commands: <code>amem config get --json</code>, <code>amem config set &lt;key&gt; &lt;value&gt; --user|--machine</code>, <code>amem list/show/digest/agent … --json</code>. Validation, merging and note keys (<code>_help</code>) stay in one place: <code>src/config.js</code> and <code>src/store.js</code>.</li>
+  <li><b>Settings layers</b> (low → high): defaults → machine file <code>%ProgramData%\Memi\config.json</code> → your file <code>&lt;dataDir&gt;\settings.json</code> → environment variables.</li>
+  <li><b>Saving a service setting</b> asks Windows for administrator rights once: <code>memi-tray.exe --apply-settings &lt;temp file&gt;</code> runs elevated, checks the result with <code>amem config check</code>, writes the machine file and restarts the service. Your own settings save without any prompt.</li>
+  <li><b>Start menu</b> after the change: <i>Memi</i> (the window). The <i>Memi settings</i> (Notepad) shortcut goes away; the window keeps it as <i>Edit JSON file…</i>. The icon still starts at sign-in from the Startup folder.</li>
+</ul></div>
+
+<h2>Open decisions</h2>
+
+<div class="dec"><h3><b>1</b>Where “your” settings live, and which ones are personal</h3>
+Today there is one file for the whole computer, and the service (account <code>NT SERVICE\memi</code>) is one per computer, so “per user” needs a second layer that both the service and the <code>amem</code> command can read.
+<ul>
+  <li><b>A — next to your memory:</b> <code>&lt;dataDir&gt;\settings.json</code>. The service can already write there (the installer grants it), so REST, HTTP MCP and proxy use your values too. Settings follow the memory they shape.</li>
+  <li><b>B — in your profile:</b> <code>%APPDATA%\Memi\settings.json</code>. Clean per Windows account, but the service cannot read it: only the hooks and the CLI would use your values, HTTP clients would not.</li>
+</ul>
+Personal keys: <code>identity</code>, <code>recall</code>, <code>learn</code>, <code>diary</code>. Computer keys: <code>server</code>, <code>proxy</code>, <code>dataDir</code> (they decide where and how the single service runs).
+<div class="rec">A, with those key groups. The service reloads <code>settings.json</code> when it changes, so saving needs neither administrator rights nor a restart. The settings.json name avoids a clash with <code>~/.agent-memory/config.json</code>, which is already a fallback location for the full config.</div></div>
+
+<div class="dec"><h3><b>2</b>How the window talks to Memi</h3>
+<ul>
+  <li><b>A — the bundled Node.js + <code>amem … --json</code></b> (as the icon already does for <code>config check</code>): reads the database directly as you, works even when the service is stopped, no token to keep.</li>
+  <li><b>B — the REST API</b> with a token of its own: needs the service up, a stored secret, and new endpoints for edit/retire/agents.</li>
+</ul>
+<div class="rec">A. Each action is one short <code>node</code> run (~100 ms), run off the UI thread.</div></div>
+
+<div class="dec"><h3><b>3</b>What the Memory tab manages</h3>
+<ul>
+  <li><b>Rules</b>: list with search and filters (kind, scope, status, source family), detail with text, why, triggers (keywords, command, path, tool, exact), scope; actions: confirmed, wrong (with reason), retire, restore, new rule, save edits.</li>
+  <li><b>To consolidate</b>: the raw events waiting for <code>amem digest</code>; view, discard, mark as done. Turning them into rules stays an AI job (it needs judgement), the window only shows the count and cleans up.</li>
+  <li><b>Agents</b>: the connected clients (REST/MCP/proxy tokens); add (token shown once, with a Copy button), revoke.</li>
+</ul>
+<div class="rec">All three sub-views as in the mock-up.</div></div>
+
+<div class="dec"><h3><b>4</b>Permanent delete</h3>
+Today a rule can only be retired: its text stays in <code>memory.db</code>. For privacy you may want it gone.
+<div class="rec">Add <i>Delete permanently</i> (with confirmation) for retired rules only, plus the matching <code>amem delete &lt;id&gt;</code> command and its links/edges.</div></div>
+
+<div class="dec"><h3><b>5</b>Cloud sync tab, before sync exists</h3>
+<div class="rec">A “coming soon” page as in the mock-up: one line on what it will do, controls greyed out, nothing sent anywhere. Sync itself gets its own proposal (account, encryption, conflicts, what travels) when you want to start it.</div></div>
+
+<div class="dec"><h3><b>6</b>Update check in the About tab</h3>
+<ul><li><b>A</b> — a <i>Check for updates</i> button that asks GitHub Releases only when pressed, and offers the download page.</li>
+<li><b>B</b> — automatic check (at start, weekly).</li><li><b>C</b> — none.</li></ul>
+<div class="rec">A: Memi makes no network call on its own.</div></div>
+
+<div class="dec"><h3><b>7</b>Technology</h3>
+<ul><li><b>A — Windows Forms</b> in <code>memi-tray.exe</code>, same C# 5 compiler already used by the build, no dependencies; the source split into a few files (<code>Program.cs</code>, <code>Tray.cs</code>, <code>MainWindow.cs</code>, <code>Cli.cs</code>, <code>Art.cs</code>).</li>
+<li><b>B — HTML in WebView2</b>: nicer styling, but a runtime dependency and a local web UI to secure (today the service refuses any browser origin on purpose).</li></ul>
+<div class="rec">A. Text in English or Italian following Windows, like the icon today.</div></div>
+
+<div class="dec"><h3><b>8</b>Version</h3>
+<div class="rec">Release it as 0.4.0, with CHANGELOG and both READMEs (status icon, Start menu, configuration layers, new CLI commands) updated, and the installer test extended to the new <code>--open</code> / <code>--apply-settings</code> modes.</div></div>
+
+</main>
+<script>
+  const foot = document.getElementById('foot');
+  document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
+    document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === t));
+    document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === 'p-' + t.dataset.t));
+    foot.style.display = t.dataset.t === 's' ? 'flex' : 'none';
+  });
+</script>
+</body>
+</html>

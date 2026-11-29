@@ -52,17 +52,19 @@ foreach ($p in 'bin', 'src') { Copy-Item -Recurse "$Root\$p" "$Stage\app\$p" }
 foreach ($p in 'package.json', 'LICENSE', 'README.md', 'README.it.md', 'CHANGELOG.md') { Copy-Item "$Root\$p" "$Stage\app\$p" }
 Copy-Item "$Root\LICENSE" "$Stage\LICENSE.txt"
 
-# Tray icon (packaging\tray): .NET Framework C# compiler, present on every Windows 10/11.
+# Status icon and Memi window (packaging\tray): .NET Framework C# compiler, present on every Windows 10/11.
+# UTF-8 sources (the window speaks English, Italian, Chinese and Russian): /codepage:65001.
 # Compiled twice: the first build draws the icon file, the second embeds it in the exe.
 $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 if (-not (Test-Path $csc)) { throw ".NET Framework C# compiler not found: $csc" }
-$cscArgs = @('/nologo', '/target:winexe', '/optimize+', '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll',
-  '/r:System.ServiceProcess.dll', "/win32manifest:$PSScriptRoot\tray\memi-tray.manifest", "/out:$Stage\memi-tray.exe")
-& $csc @cscArgs "$PSScriptRoot\tray\MemiTray.cs"
+$cscArgs = @('/nologo', '/target:winexe', '/optimize+', '/codepage:65001', '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll',
+  '/r:System.ServiceProcess.dll', '/r:System.Web.Extensions.dll', "/win32manifest:$PSScriptRoot\tray\memi-tray.manifest", "/out:$Stage\memi-tray.exe")
+$sources = "$PSScriptRoot\tray\*.cs"
+& $csc @cscArgs $sources
 if ($LASTEXITCODE) { throw 'tray compile failed' }
 $p = Start-Process "$Stage\memi-tray.exe" -ArgumentList '--write-icon', "`"$Stage\memi.ico`"" -Wait -PassThru
 if ($p.ExitCode -or -not (Test-Path "$Stage\memi.ico")) { throw 'icon generation failed' }
-& $csc @cscArgs "/win32icon:$Stage\memi.ico" "$PSScriptRoot\tray\MemiTray.cs"
+& $csc @cscArgs "/win32icon:$Stage\memi.ico" $sources
 if ($LASTEXITCODE) { throw 'tray compile (with icon) failed' }
 
 $node = "$Stage\node\node.exe"

@@ -62,7 +62,8 @@ main().catch(async (e) => {
     // The config itself may be what failed: fall back to the default data folder.
     let HOME;
     try { HOME = (await import('../config.js')).config().dataDir; } catch {
-      HOME = process.env.AMEM_HOME || path.join(process.env.USERPROFILE || process.env.HOME || '.', '.agent-memory');
+      const home = process.env.USERPROFILE || process.env.HOME || '.';
+      HOME = process.env.AMEM_HOME || [path.join(home, '.memi'), path.join(home, '.agent-memory')].find((d) => fs.existsSync(d)) || path.join(home, '.memi');
     }
     fs.mkdirSync(HOME, { recursive: true });
     fs.appendFileSync(path.join(HOME, 'hook-errors.log'), `${new Date().toISOString()} ${e?.stack || e}\n`);

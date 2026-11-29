@@ -74,7 +74,29 @@ jobs:
           Get-Content $probe
           if ($p.ExitCode -or -not (Select-String -Path $probe -Pattern '^state=Running$' -Quiet)) { throw "tray probe failed ($($p.ExitCode))" }
           if (-not (Get-ChildItem $startup -Filter 'Memi*.lnk')) { throw 'no sign-in shortcut for the status icon' }
-          "tray processes: $((Get-Process memi-tray -ErrorAction SilentlyContinue | Measure-Object).Count)"
+          $menu = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Memi.lnk"
+          if (-not (Test-Path $menu)) { throw 'no Start menu entry for the Memi window' }
+          $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut($menu)
+          if ($lnk.Arguments -ne '--open') { throw "Start menu entry runs '$($lnk.TargetPath) $($lnk.Arguments)'" }
+          $before = (Get-Process memi-tray -ErrorAction SilentlyContinue | Measure-Object).Count
+          "tray processes: $before"
+          # --open hands over to the running icon (or starts one): never a second icon in the session.
+          Start-Process "$app\memi-tray.exe" -ArgumentList '--open'
+          Start-Sleep 8
+          $after = (Get-Process memi-tray -ErrorAction SilentlyContinue | Measure-Object).Count
+          "tray processes after --open: $after"
+          if ($after -gt [Math]::Max($before, 1)) { throw 'memi-tray --open started a second status icon' }
+
+          # The window's bridge (amem rpc) and the personal settings file next to the memory
+          $rpc = '[{"method":"info"},{"method":"configGet"}]' | & "$app\amem.cmd" rpc | ConvertFrom-Json
+          if (-not $rpc[0].ok -or $rpc[0].result.version -ne $v) { throw "rpc info failed: $($rpc | ConvertTo-Json -Depth 5 -Compress)" }
+          if ($rpc[1].result.userFile -ne "$data\settings.json") { throw "personal settings file is $($rpc[1].result.userFile)" }
+          & "$app\amem.cmd" config set recall.budget.tool 950
+          if ($LASTEXITCODE -or (& "$app\amem.cmd" config | ConvertFrom-Json).recall.budget.tool -ne 950) { throw 'personal setting not applied' }
+          & "$app\amem.cmd" config set server.port 4777 --user
+          if (-not $LASTEXITCODE) { throw 'a computer setting was accepted in the personal file' }
+          & "$app\amem.cmd" config unset recall --user
+          if ($LASTEXITCODE) { throw 'config unset failed' }
 
           # Config change: new port, restart, back again
           $cfg = Get-Content $cfgFile -Raw | ConvertFrom-Json
@@ -99,6 +121,7 @@ jobs:
           if ((([Environment]::GetEnvironmentVariable('Path', 'Machine') -split ';') -contains $app)) { throw 'PATH entry left after uninstall' }
           if (Test-Path "$app\memi-tray.exe") { throw 'memi-tray.exe left after uninstall' }
           if (Get-ChildItem $startup -Filter 'Memi*.lnk') { throw 'sign-in shortcut left after uninstall' }
+          if (Test-Path $menu) { throw 'Start menu entry left after uninstall' }
           if (-not (Test-Path $cfgFile)) { throw 'config removed by uninstall' }
           if (-not (Test-Path "$data\memory.db")) { throw 'data removed by uninstall' }
           'install, config change, upgrade, uninstall: ok'

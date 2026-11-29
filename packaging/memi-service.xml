@@ -1,5 +1,6 @@
-<!-- WinSW service definition for Memi. Settings live in %ProgramData%\Memi\config.json:
-     edit that file, then restart the service (Restart-Service memi, as administrator). -->
+<!-- WinSW service definition for Memi. Computer settings live in %ProgramData%\Memi\config.json, personal ones in
+     <dataDir>\settings.json (picked up while running). Change them in the Memi window (Start menu: Memi); after a
+     hand edit of config.json restart the service (Restart-Service memi, as administrator). -->
 <service>
   <id>memi</id>
   <name>Memi (Agentic Memory)</name>

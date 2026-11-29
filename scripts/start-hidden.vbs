@@ -2,4 +2,4 @@
 ' To run it at Windows sign-in, copy this file into shell:startup (only with the user's consent).
 Set sh = CreateObject("WScript.Shell")
 home = sh.ExpandEnvironmentStrings("%USERPROFILE%")
-sh.Run "cmd /c node --no-warnings """ & home & "\Desktop\agent-memory\bin\amem.js"" serve >> """ & home & "\.agent-memory\service.log"" 2>&1", 0, False
+sh.Run "cmd /c node --no-warnings """ & home & "\Desktop\memi\bin\amem.js"" serve >> """ & home & "\.memi\service.log"" 2>&1", 0, False

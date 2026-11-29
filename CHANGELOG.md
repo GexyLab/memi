@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.4.0 - 2026-11-29
+
+- **Memi window** (Start menu → *Memi*, or double-click the status icon), in English, Italian, Chinese (Simplified)
+  and Russian, following Windows or chosen in the window:
+  - *Settings*: your personal settings (identity, recall table, merging, diary), saved without administrator
+    rights; the service settings (address, port, network access, allowed hosts, request size, proxy, data folder),
+    saved after one administrator prompt, then the service restarts. A new data folder gets the service's write access.
+  - *Memory*: rules with search and filters, editing of text, reason, triggers, kind and scope, right / wrong
+    feedback, retire, restore, delete for good, new rules written by you; raw events waiting for consolidation
+    (mark done, discard); agents (add with a one-time token, revoke).
+  - *Cloud sync*: placeholder, coming later; nothing leaves the computer.
+  - *About*: version, service state and restart, file locations, counts, bundled Node.js, update check on demand
+    (the only network call, only when pressed), links.
+- **Personal settings file** `<dataDir>/settings.json` on top of the computer file, for `identity`, `recall`,
+  `learn` and `diary`. The service reads it too and applies changes while running.
+- New commands: `amem config set|unset` (validated before writing, notes kept), `amem restore`, `amem delete`
+  (inactive rules only), `amem digest drop`, `amem info`, `amem list --json`, and `amem rpc` (the JSON bridge the
+  window uses).
+- Rules written in the window count as the user's own: every AI reads them without the "another AI" label, and
+  confirmations given there count for every model family.
+- Data folder renamed to `~/.memi`. The installer moves an existing `~/.agent-memory` there (when nothing holds it
+  open) and updates `dataDir`; without an installer the older folder keeps working while it is the only one.
+- Installer in Russian and Chinese (Simplified) too, when the build's Inno Setup has those languages. Start menu:
+  one *Memi* entry instead of *Memi status icon* and *Memi settings*; the sign-in shortcut is now *Memi*.
+- Status icon: *Open Memi…* replaces *Open settings…* (Notepad editing is still in the window's *Edit JSON file*).
+
 ## 0.3.0 - 2026-11-29
 
 - Status icon in the notification area (`memi-tray.exe`, started at sign-in for every user). It shows whether

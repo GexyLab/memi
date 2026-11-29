@@ -2,7 +2,9 @@
 ;   ISCC /DAppVersion=x.y.z /DStageDir=<build\stage> memi.iss
 ; Installs to {app} (C:\Program Files\Memi), writes %ProgramData%\Memi\config.json on first install,
 ; registers the "memi" Windows service (WinSW) running as the virtual account NT SERVICE\memi,
-; and installs the memi-tray.exe status icon, started at sign-in for every user.
+; and installs memi-tray.exe: the status icon, started at sign-in for every user, and the Memi window
+; (Start menu entry "Memi"). Languages: English, Italian, and Russian / Chinese (Simplified) when the
+; compiler ships their message files.
 ; Silent install: Memi-Setup-x.y.z.exe /VERYSILENT /SUPPRESSMSGBOXES /TASKS=addtopath /DATADIR=<folder>
 
 #ifndef AppVersion
@@ -43,9 +45,18 @@ UninstallDisplayIcon={app}\memi-tray.exe
 SetupIconFile={#StageDir}\memi.ico
 SetupLogging=yes
 
+#define HaveRussian FileExists(CompilerPath + "Languages\Russian.isl")
+#define HaveChinese FileExists(CompilerPath + "Languages\ChineseSimplified.isl")
+
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "it"; MessagesFile: "compiler:Languages\Italian.isl"
+#if HaveRussian
+Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
+#endif
+#if HaveChinese
+Name: "zh"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+#endif
 
 [CustomMessages]
 en.AddToPath=Add the amem command to the system PATH
@@ -54,16 +65,32 @@ en.DataDirCaption=Memory data folder
 it.DataDirCaption=Cartella dei dati della memoria
 en.DataDirDescription=Where should Memi keep its memory database?
 it.DataDirDescription=Dove deve tenere Memi il database della memoria?
-en.DataDirText=Memi keeps memory.db in this folder. The default is the folder that the amem command and the AI client hooks already use, so existing memory is kept. The Memi service (account NT SERVICE\memi) gets write access to it. You can change it later in the dataDir setting of the configuration file in the ProgramData\Memi folder.
-it.DataDirText=Memi tiene memory.db in questa cartella. Quella proposta è la cartella già usata dal comando amem e dagli hook dei client IA, così la memoria esistente resta dov'è. Il servizio Memi (account NT SERVICE\memi) riceve il permesso di scriverci. Si può cambiare in seguito con l'impostazione dataDir del file di configurazione nella cartella ProgramData\Memi.
+en.DataDirText=Memi keeps memory.db in this folder. If the older folder .agent-memory is next to it, setup moves it here, so existing memory is kept. The Memi service (account NT SERVICE\memi) gets write access to it. You can change it later in the Memi window (Settings tab).
+it.DataDirText=Memi tiene memory.db in questa cartella. Se accanto c'è la vecchia cartella .agent-memory, l'installazione la sposta qui, così la memoria esistente resta. Il servizio Memi (account NT SERVICE\memi) riceve il permesso di scriverci. Si può cambiare in seguito nella finestra di Memi (scheda Impostazioni).
 en.StartFailed=The Memi service did not start. See the logs in %1 and check the configuration with: amem config check
 it.StartFailed=Il servizio Memi non si è avviato. Vedi i log in %1 e controlla la configurazione con: amem config check
 en.InstallFailed=Registering the Memi service failed (code %1). See the setup log.
 it.InstallFailed=La registrazione del servizio Memi non è riuscita (codice %1). Vedi il log dell'installazione.
-en.SettingsShortcut=Memi settings
-it.SettingsShortcut=Impostazioni di Memi
-en.TrayShortcut=Memi status icon
-it.TrayShortcut=Icona di stato di Memi
+en.OpenMemi=Open Memi
+it.OpenMemi=Apri Memi
+#if HaveRussian
+ru.AddToPath=Добавить команду amem в системную переменную PATH
+ru.DataDirCaption=Папка данных памяти
+ru.DataDirDescription=Где Memi хранить базу данных памяти?
+ru.DataDirText=Memi хранит memory.db в этой папке. Если рядом есть старая папка .agent-memory, программа установки переместит её сюда, и существующая память сохранится. Служба Memi (учётная запись NT SERVICE\memi) получит право записи в неё. Позже это можно изменить в окне Memi (вкладка «Настройки»).
+ru.StartFailed=Служба Memi не запустилась. Посмотрите журналы в %1 и проверьте конфигурацию командой: amem config check
+ru.InstallFailed=Не удалось зарегистрировать службу Memi (код %1). Подробности в журнале установки.
+ru.OpenMemi=Открыть Memi
+#endif
+#if HaveChinese
+zh.AddToPath=将 amem 命令添加到系统 PATH
+zh.DataDirCaption=记忆数据文件夹
+zh.DataDirDescription=Memi 应将记忆数据库保存在哪里？
+zh.DataDirText=Memi 将 memory.db 保存在此文件夹中。如果旁边存在旧文件夹 .agent-memory，安装程序会将其移到这里，以保留现有记忆。Memi 服务（帐户 NT SERVICE\memi）将获得该文件夹的写入权限。以后可以在 Memi 窗口（“设置”选项卡）中更改。
+zh.StartFailed=Memi 服务未能启动。请查看 %1 中的日志，并使用以下命令检查配置：amem config check
+zh.InstallFailed=注册 Memi 服务失败（代码 %1）。请查看安装日志。
+zh.OpenMemi=打开 Memi
+#endif
 
 [Tasks]
 Name: "addtopath"; Description: "{cm:AddToPath}"
@@ -75,14 +102,20 @@ Name: "{commonappdata}\Memi\logs"; Flags: uninsneveruninstall
 [Files]
 Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+[InstallDelete]
+; Shortcuts of 0.3.0: a Start menu folder and a localized sign-in shortcut.
+Type: filesandordirs; Name: "{autoprograms}\Memi"
+Type: files; Name: "{commonstartup}\Memi status icon.lnk"
+Type: files; Name: "{commonstartup}\Icona di stato di Memi.lnk"
+
 [Icons]
-; Status icon in the notification area for every user, started at sign-in.
-Name: "{commonstartup}\{cm:TrayShortcut}"; Filename: "{app}\memi-tray.exe"
-Name: "{autoprograms}\Memi\{cm:TrayShortcut}"; Filename: "{app}\memi-tray.exe"
-Name: "{autoprograms}\Memi\{cm:SettingsShortcut}"; Filename: "{app}\memi-tray.exe"; Parameters: "--edit-settings"
+; The Memi window (starts the status icon too), and the status icon for every user at sign-in.
+Name: "{autoprograms}\Memi"; Filename: "{app}\memi-tray.exe"; Parameters: "--open"
+Name: "{commonstartup}\Memi"; Filename: "{app}\memi-tray.exe"
 
 [Run]
 Filename: "{app}\memi-tray.exe"; Flags: nowait runasoriginaluser
+Filename: "{app}\memi-tray.exe"; Parameters: "--open"; Description: "{cm:OpenMemi}"; Flags: postinstall nowait runasoriginaluser skipifsilent
 
 [Code]
 const
@@ -118,7 +151,7 @@ begin
     CustomMessage('DataDirDescription'), CustomMessage('DataDirText'), False, '');
   DataDirPage.Add('');
   D := ExpandConstant('{param:DATADIR|}');
-  if D = '' then D := ExpandConstant('{%USERPROFILE}') + '\.agent-memory';
+  if D = '' then D := ExpandConstant('{%USERPROFILE}') + '\.memi';
   DataDirPage.Values[0] := D;
 end;
 
@@ -176,6 +209,56 @@ begin
   Log('wrote ' + ConfigFile + ' with dataDir ' + D);
 end;
 
+// amem with the installed Node.js, e.g. to change a setting: exit code.
+function Amem(const Args: String): Integer;
+begin
+  Result := RunHidden(ExpandConstant('{app}\node\node.exe'), '--no-warnings "' + ExpandConstant('{app}\app\bin\amem.js') + '" ' + Args);
+end;
+
+function SetDataDir(const Dir: String): Boolean;
+var
+  S: String;
+begin
+  S := Dir;
+  StringChangeEx(S, '\', '/', True);
+  Result := Amem('config set dataDir "' + S + '" --machine') = 0;
+end;
+
+// Since 0.4.0 the data folder is called .memi. When the configured folder is <profile>\.agent-memory, or
+// <profile>\.memi while only the older folder exists, the older folder is moved to .memi and dataDir follows.
+// Nothing may hold it open (the service is stopped by now): if the move fails, the older folder stays in use.
+// Returns the folder in use.
+function MigrateDataDir(const D: String): String;
+var
+  Base, OldDir, NewDir, Actual: String;
+begin
+  Result := RemoveBackslash(D);
+  Base := ExtractFilePath(Result);
+  OldDir := Base + '.agent-memory';
+  NewDir := Base + '.memi';
+  if (CompareText(Result, OldDir) <> 0) and (CompareText(Result, NewDir) <> 0) then exit;
+  if DirExists(NewDir) or not DirExists(OldDir) then exit;
+  if RenameFile(OldDir, NewDir) then
+  begin
+    Actual := NewDir;
+    Log('moved the data folder ' + OldDir + ' to ' + NewDir);
+  end
+  else
+  begin
+    Actual := OldDir;
+    Log('the data folder ' + OldDir + ' is in use: kept');
+  end;
+  if CompareText(Actual, Result) = 0 then exit;
+  if SetDataDir(Actual) then Result := Actual
+  else if Actual = NewDir then
+  begin
+    Log('dataDir not updated: data folder moved back');
+    RenameFile(NewDir, OldDir);
+    Result := OldDir;
+    SetDataDir(OldDir);
+  end;
+end;
+
 procedure Grant(const Path, Rights: String);
 begin
   if RunHidden(ExpandConstant('{sys}\icacls.exe'),
@@ -229,6 +312,7 @@ begin
   if CurStep <> ssPostInstall then exit;
   if FileExists(ConfigFile) then D := ConfiguredDataDir else D := DataDirPage.Values[0];
   WriteConfig(DataDirPage.Values[0]);
+  if D <> '' then D := MigrateDataDir(D);
 
   Svc := ExpandConstant('{app}\memi-service.exe');
   if not ServiceExists then

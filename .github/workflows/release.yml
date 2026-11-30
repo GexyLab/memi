@@ -109,6 +109,62 @@ jobs:
           Restart-Service memi
           Wait-Health 4777 | Out-Null
 
+          # Online update end to end: a production folder made from this install and signed with a test key that the
+          # installed Memi is made to trust (.github/scripts/update-e2e.mjs). The supervisor installs it on request, as
+          # the window's "Update now" does; then rollback; then a broken update must be refused untouched.
+          $prodDir = 'C:\memi-ci-prod\production'
+          function Publish-Test($ver, [switch]$Broken) {
+            $a = @('--no-warnings', "$PWD\.github\scripts\update-e2e.mjs", $app, $prodDir, $ver)
+            if ($Broken) { $a += '--broken' }
+            & "$app\node\node.exe" @a
+            if ($LASTEXITCODE) { throw "test publish $ver failed" }
+          }
+          function Wait-Version($ver) {
+            for ($i = 0; $i -lt 60; $i++) {
+              try { if ((Invoke-RestMethod 'http://127.0.0.1:4777/health').version -eq $ver) { return } } catch { }
+              Start-Sleep 2
+            }
+            Get-Content "$env:ProgramData\Memi\state\update.json" -ErrorAction SilentlyContinue
+            Get-ChildItem "$env:ProgramData\Memi\logs" | ForEach-Object { "--- $($_.Name)"; Get-Content $_.FullName -Tail 40 }
+            throw "Memi $ver is not answering"
+          }
+          Publish-Test '0.5.1'
+          icacls 'C:\memi-ci-prod' /grant 'NT SERVICE\memi:(OI)(CI)RX' /T /Q | Out-Null
+          # manual: nothing but this test's requests installs anything while it runs
+          & "$app\amem.cmd" config set updates.source $prodDir updates.mode manual --machine
+          if ($LASTEXITCODE) { throw 'could not point updates to the test folder' }
+          Restart-Service memi
+          Wait-Version $v
+          Invoke-RestMethod -Method Post 'http://127.0.0.1:4777/update/check' -ContentType 'application/json' -Body '{"apply":true}' | Out-Null
+          Wait-Version '0.5.1'
+          # The supervisor records the result right after its own health check.
+          for ($i = 0; $i -lt 20; $i++) {
+            $st = Get-Content "$env:ProgramData\Memi\state\update.json" -Raw | ConvertFrom-Json
+            if ($st.lastResult -ne 'applied') { break }
+            Start-Sleep 1
+          }
+          "update state: $($st.lastResult), installed $($st.installed.published)"
+          if ($st.lastResult -ne 'installed') { throw "update state is $($st.lastResult): $($st.error)" }
+          if (-not (Test-Path "$app\app\src\e2e-marker.js")) { throw 'the updated file is missing' }
+          if (-not ((& "$app\amem.cmd" modules) -match '^hello +1\.2\.0 +on')) { throw 'the module brought by the update is not on' }
+          if (-not ((& "$app\amem.cmd" list) -match 'CI smoke test')) { throw 'memory lost by the online update' }
+
+          & "$app\amem.cmd" update rollback
+          if ($LASTEXITCODE) { throw 'rollback failed' }
+          Wait-Version $v
+          if ((Test-Path "$app\app\src\e2e-marker.js") -or (Test-Path "$app\modules\hello")) { throw 'rollback left files of the update' }
+
+          Publish-Test '0.5.2' -Broken
+          & "$app\amem.cmd" update apply
+          if (-not $LASTEXITCODE) { throw 'a broken update was installed' }
+          if ((Invoke-RestMethod 'http://127.0.0.1:4777/health').version -ne $v) { throw 'the version changed after a refused update' }
+          if (Test-Path "$app\modules\hello") { throw 'a refused update left files' }
+
+          & "$app\amem.cmd" config unset updates.source updates.mode --machine
+          Restart-Service memi
+          Wait-Version $v
+          'online update, rollback, refused broken update: ok'
+
           # Upgrade over the existing install keeps config and data
           Install-Memi build/out/upgrade.log
           Wait-Health 4777 | Out-Null

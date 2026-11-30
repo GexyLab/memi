@@ -1,0 +1,58 @@
+{
+  "_help": "Memi settings. After editing, restart the service as administrator (PowerShell: Restart-Service memi) and check with: amem config check. Keys starting with _ are notes. Reference: https://github.com/GexyLab/memi#configuration",
+  "dataDir": "__DATA_DIR__",
+  "server": {
+    "host": "127.0.0.1",
+    "port": 4777,
+    "allowRemote": false,
+    "allowedHosts": [],
+    "maxBodyMB": 8
+  },
+  "proxy": {
+    "enabled": true
+  },
+  "identity": {
+    "agent": "claude-code",
+    "family": "claude"
+  },
+  "recall": {
+    "budget": {
+      "session": 3200,
+      "subagent": 1200,
+      "prompt": 1600,
+      "tool": 900,
+      "query": 2400,
+      "proxy": 2600
+    },
+    "maxItems": {
+      "session": 30,
+      "subagent": 8,
+      "prompt": 6,
+      "tool": 4,
+      "query": 12,
+      "proxy": 14
+    },
+    "minScore": {
+      "prompt": 0.2,
+      "tool": 0.3,
+      "query": 0.12,
+      "proxy": 0.2
+    },
+    "repeatMinutes": {
+      "prompt": 45,
+      "tool": 10
+    }
+  },
+  "learn": {
+    "mergeSimilarity": 0.75
+  },
+  "diary": {
+    "retentionDays": 60,
+    "digestNotice": 8
+  },
+  "updates": {
+    "mode": "auto",
+    "source": "https://raw.githubusercontent.com/GexyLab/memi/production/",
+    "checkHours": 24
+  }
+}

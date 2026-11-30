@@ -1,0 +1,161 @@
+{
+ "format": 1,
+ "published": "2026-11-30T02:26:05.598Z",
+ "memi": {
+  "version": "0.5.0",
+  "needsInstaller": "0.5.0",
+  "files": {
+   "LICENSE.txt": {
+    "sha256": "88dce3eff5dc214aa08d938b70b42f7f3f5ba136198ef9f098aa5ac53ea57350",
+    "size": 4723
+   },
+   "THIRD-PARTY-NOTICES.md": {
+    "sha256": "de35f7a3cd52701ef7d3ff2e7f7b5597430395f1176583afa46fb650a4a67365",
+    "size": 1682
+   },
+   "amem.cmd": {
+    "sha256": "cae9aa3653e7941efe28041641899db4b7363d86560a1e57cba571fa53e4d5e5",
+    "size": 148
+   },
+   "app/CHANGELOG.md": {
+    "sha256": "1b8622f9e77a86ac58eb6841f4ad50fd292c081727b924e4629da6114f863bf4",
+    "size": 6513
+   },
+   "app/LICENSE": {
+    "sha256": "88dce3eff5dc214aa08d938b70b42f7f3f5ba136198ef9f098aa5ac53ea57350",
+    "size": 4723
+   },
+   "app/README.it.md": {
+    "sha256": "93733880fedeaf14611143bfb6433f891ad978e72c959d5161ac66512ed88359",
+    "size": 43025
+   },
+   "app/README.md": {
+    "sha256": "84293d982af44aa67d44b4ff9eceeb7ad82742214e29a980e252b045b4a3bae6",
+    "size": 39649
+   },
+   "app/bin/amem.js": {
+    "sha256": "0e3f49716349bb6024a566c2de44ff83700e2b55a930d48dfe181f78d5e40cd2",
+    "size": 229
+   },
+   "app/package.json": {
+    "sha256": "50bec09a16664823b693851a6ddce4f3264a0e0bf41e57cd5c03e9a88594ce69",
+    "size": 426
+   },
+   "app/src/adapters/claude-code.js": {
+    "sha256": "9d737986e5fc614a292c288d4171d9d0421b21946e6862407f44a7009b12e015",
+    "size": 4146
+   },
+   "app/src/adapters/mcp-stdio.js": {
+    "sha256": "2c07c9d02109bb5794772e665663d0dae71a10a0915e720312e70ca99d19e8cf",
+    "size": 1120
+   },
+   "app/src/api.js": {
+    "sha256": "434fe3aff5a4484eeb7fbf2edfd3544580ffd87208fa7d53622dca2b49463f87",
+    "size": 5573
+   },
+   "app/src/cli.js": {
+    "sha256": "e8724a8b3edc1888db215208d894960830487ffc46277560222cfbad56a1b008",
+    "size": 16814
+   },
+   "app/src/config.js": {
+    "sha256": "5ad2c47cefea21df76792bb4dd00415c490c3eaeb01fea52c51c60c402b0443e",
+    "size": 13987
+   },
+   "app/src/context.js": {
+    "sha256": "86281fcbd450f34688a7e246c5acd0720f4162f6a2f6a1571f4199267cf53482",
+    "size": 1618
+   },
+   "app/src/db.js": {
+    "sha256": "d3cb5877ecb3382b99918695d42dae1b6df5e688cbd25e8dfa0f568edb54f2aa",
+    "size": 2694
+   },
+   "app/src/export.js": {
+    "sha256": "22909c1dd96ef1eff9992d958924f6e17a5d7742a3b7ae7d5e0c1d817cd7f798",
+    "size": 1738
+   },
+   "app/src/mcp.js": {
+    "sha256": "1bd16396c55aed0da598291424b25851a5105b357fd55be82a9a65f707226e0b",
+    "size": 5894
+   },
+   "app/src/module-manifest.js": {
+    "sha256": "b69b650de2348d024478551ac7540de51a34bc34a6d4dd7cf866c8f22867268a",
+    "size": 7395
+   },
+   "app/src/modules.js": {
+    "sha256": "2e0212296b85fdf29a41a2612a6977785eb347698759778b63139ae7cca85ca2",
+    "size": 7127
+   },
+   "app/src/recall.js": {
+    "sha256": "b9580bc1e7b8fa2b921425650772944b64810cb5de7e19d4aa13152b57445c9b",
+    "size": 7295
+   },
+   "app/src/rpc.js": {
+    "sha256": "ca7136ce884229866c623362bd057183210fd89535e1cefe3d00b45b5a8835f9",
+    "size": 3097
+   },
+   "app/src/server.js": {
+    "sha256": "57aad9d54dfe44dd4efc0383dcb06f3da63f692b61f68bd3649508fcf8ff2f52",
+    "size": 8868
+   },
+   "app/src/store.js": {
+    "sha256": "d8f69a16cc0ad77cd01e5a3f3798c5a7fafd7d39b973c4ef726864330e00e272",
+    "size": 10993
+   },
+   "app/src/supervisor.js": {
+    "sha256": "6691628eeca3fc02bcaa8e0d08fd15f5d13aaa7ebf63f6831490a602f2853166",
+    "size": 6212
+   },
+   "app/src/text.js": {
+    "sha256": "a1066512e026c3d91095d0bdcaf52d8e5d195d879712bbd77fbe7c2c74e8c47a",
+    "size": 3792
+   },
+   "app/src/update-key.js": {
+    "sha256": "1734d6f6eac97ae0815770cf0245b729297a1e9d0b61fc0e9332e1ac6496ac69",
+    "size": 402
+   },
+   "app/src/update.js": {
+    "sha256": "f8c2171fa8e68932b01e01a9eafd687d80547aed91bb660cfcb8d3d8d5ed1eb6",
+    "size": 18147
+   },
+   "app/src/version.js": {
+    "sha256": "02afdcf23e70bca67ed29241c773500a11513d4f20b42c6d44fa6594df050c89",
+    "size": 189
+   },
+   "app/src/who.js": {
+    "sha256": "654eb6fc67794ea72e36912cc8aaf14c719dfc723c58fecf0a8d84b7fde57472",
+    "size": 376
+   },
+   "config.default.json": {
+    "sha256": "08fba2dce8ca1d9b10e7aa09d938ba14b0f24ffe769583b5ac6e5de0b6e613e4",
+    "size": 1243
+   },
+   "memi-service.xml": {
+    "sha256": "43147cc1053f9923ef11281f8e378c7d8fe826e14caaac2d1f9115b437d7c1ba",
+    "size": 1512
+   },
+   "memi-tray.exe": {
+    "sha256": "4a20864b0c110dae983b99e1129cb978e878bb4ec7e66b9e961d200be51cabd5",
+    "size": 175104
+   },
+   "memi.ico": {
+    "sha256": "b0ee4ef302fec135b69e5ccdf072790c2d6864e5060efb601549182dadae378d",
+    "size": 11217
+   },
+   "node/LICENSE.txt": {
+    "sha256": "5888dbb9a1d2b18f2c3e6c5f6af1b39de658372b402a0577b002777f14c62ace",
+    "size": 157609
+   },
+   "node/node.exe": {
+    "sha256": "86fc4785327db5f5c7558dc6156c543b433c313e813a222e088086222ab4afa6",
+    "size": 93944648,
+    "url": "https://nodejs.org/dist/v24.22.3/win-x64/node.exe"
+   },
+   "memi-service.exe": {
+    "sha256": "b5066b7bbdfba1293e5d15cda3caaea88fbeab35bd5b38c41c913d492aadfc4f",
+    "size": 655872,
+    "url": "https://github.com/winsw/winsw/releases/download/v2.12.0/WinSW.NET461.exe"
+   }
+  }
+ },
+ "modules": {}
+}

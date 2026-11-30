@@ -1,5 +1,5 @@
 // Memi for the Windows desktop: the status icon in the notification area and the Memi window (settings, memory,
-// cloud sync, about). Built with the .NET Framework C# compiler (C# 5) by packaging\build.ps1, no dependencies.
+// cloud sync, log, about). Built with the .NET Framework C# compiler (C# 5) by packaging\build.ps1, no dependencies.
 //   memi-tray.exe                     status icon (one per user session)
 //   memi-tray.exe --open              show the Memi window (starts the icon when it is not running)
 //   memi-tray.exe --edit-settings     open the computer settings file in Notepad as administrator

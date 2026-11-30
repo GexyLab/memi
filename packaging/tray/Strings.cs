@@ -79,6 +79,7 @@ static class L
         A("tab.settings", "Settings", "Impostazioni", "设置", "Настройки");
         A("tab.memory", "Memory", "Memoria", "记忆", "Память");
         A("tab.cloud", "Cloud sync", "Sincronizzazione cloud", "云同步", "Облачная синхронизация");
+        A("tab.log", "Log", "Log", "日志", "Журнал");
         A("tab.about", "About", "Informazioni", "关于", "О программе");
         A("lang.auto", "Automatic (Windows language)", "Automatica (lingua di Windows)", "自动（Windows 语言）", "Автоматически (язык Windows)");
 
@@ -319,6 +320,21 @@ static class L
         A("ag.proxy", "Proxy base URL (the client keeps its own API key)", "URL base del proxy (il client tiene la sua chiave API)",
             "代理基础 URL（客户端保留自己的 API 密钥）", "Базовый URL прокси (клиент сохраняет свой ключ API)");
         A("ag.copy", "Copy token", "Copia token", "复制令牌", "Копировать токен");
+
+        // Log
+        A("log.file", "File", "File", "文件", "Файл");
+        A("log.kind.out", "Service output", "Uscita del servizio", "服务输出", "Вывод службы");
+        A("log.kind.err", "Errors", "Errori", "错误", "Ошибки");
+        A("log.kind.wrapper", "Service manager (WinSW)", "Gestore del servizio (WinSW)", "服务管理器 (WinSW)", "Диспетчер службы (WinSW)");
+        A("log.follow", "Follow new lines", "Segui le nuove righe", "跟随新行", "Следить за новыми строками");
+        A("log.notepad", "Open in Notepad", "Apri nel Blocco note", "在记事本中打开", "Открыть в Блокноте");
+        A("log.folder", "Open folder", "Apri cartella", "打开文件夹", "Открыть папку");
+        A("log.info", "{0} · modified {1}", "{0} · modificato {1}", "{0} · 修改于 {1}", "{0} · изменён {1}");
+        A("log.tail", "showing the last {0}", "mostrati gli ultimi {0}", "显示最后 {0}", "показаны последние {0}");
+        A("log.empty", "(empty)", "(vuoto)", "（空）", "(пусто)");
+        A("log.none", "No log files in {0} yet.", "Ancora nessun file di log in {0}.", "{0} 中还没有日志文件。", "В {0} пока нет файлов журнала.");
+        A("log.gone", "{0} no longer exists: press Refresh.", "{0} non esiste più: premi Aggiorna.", "{0} 已不存在：请按“刷新”。", "{0} больше не существует: нажмите «Обновить».");
+        A("log.readFailed", "Cannot read {0}: {1}", "Impossibile leggere {0}: {1}", "无法读取 {0}：{1}", "Не удалось прочитать {0}: {1}");
 
         // About
         A("about.service", "Service", "Servizio", "服务", "Служба");

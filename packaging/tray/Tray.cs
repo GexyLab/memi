@@ -84,7 +84,7 @@ sealed class TrayContext : ApplicationContext
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(open);
         menu.Items.Add(L.T("tray.settingsFolder"), null, delegate { Actions.Open(Paths.Data); });
-        menu.Items.Add(L.T("tray.logs"), null, delegate { Actions.Open(Paths.Logs); });
+        menu.Items.Add(L.T("tray.logs"), null, delegate { OpenLog(); });
         menu.Items.Add(serviceItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(L.T("tray.guide"), null, delegate { Actions.Open(L.GuideUrl); });
@@ -97,6 +97,12 @@ sealed class TrayContext : ApplicationContext
     {
         if (window == null || window.IsDisposed) window = new MainWindow(this);
         window.ShowAndActivate();
+    }
+
+    public void OpenLog()
+    {
+        if (window == null || window.IsDisposed) window = new MainWindow(this);
+        window.ShowLog();
     }
 
     // The window changed the language: rebuild the menu and the window (same tab).

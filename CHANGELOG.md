@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Memi window: new **Log** tab with the service's log files (output, errors, WinSW, rotated ones), read-only,
+  last 512 KB of large files, *Follow new lines* while the tab is on screen, *Open in Notepad*, *Open folder*.
+- Status icon: *Open logs* opens the Memi window on the *Log* tab instead of the folder in Explorer.
+
 ## 0.4.0 - 2026-11-29
 
 - **Memi window** (Start menu → *Memi*, or double-click the status icon), in English, Italian, Chinese (Simplified)

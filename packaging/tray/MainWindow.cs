@@ -1,4 +1,4 @@
-// The Memi window: Settings, Memory, Cloud sync, About. Closing it only hides it; the icon keeps running.
+// The Memi window: Settings, Memory, Cloud sync, Log, About. Closing it only hides it; the icon keeps running.
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -10,6 +10,7 @@ sealed class MainWindow : Form
     readonly TabControl tabs = new TabControl { Dock = DockStyle.Fill };
     readonly SettingsPage settings;
     readonly MemoryPage memory;
+    readonly LogPage log;
     readonly AboutPage about;
     bool closing;
 
@@ -24,10 +25,12 @@ sealed class MainWindow : Form
 
         settings = new SettingsPage(tray);
         memory = new MemoryPage();
+        log = new LogPage();
         about = new AboutPage(tray);
         Add(L.T("tab.settings"), settings);
         Add(L.T("tab.memory"), memory);
         Add(L.T("tab.cloud"), new CloudPage());
+        Add(L.T("tab.log"), log);
         Add(L.T("tab.about"), about);
         Controls.Add(tabs);
         tabs.SelectedIndexChanged += delegate { LoadShown(); };
@@ -55,7 +58,17 @@ sealed class MainWindow : Form
         Control page = tabs.SelectedTab != null && tabs.SelectedTab.Controls.Count > 0 ? tabs.SelectedTab.Controls[0] : null;
         if (page == settings) settings.Reload(false);
         else if (page == memory) memory.Reload();
+        else if (page == log) log.Reload();
         else if (page == about) about.Reload();
+    }
+
+    // Shows the window on the Log tab, with the files read again.
+    public void ShowLog()
+    {
+        ShowAndActivate();
+        int i = tabs.TabPages.IndexOf((TabPage)log.Parent);
+        if (tabs.SelectedIndex != i) tabs.SelectedIndex = i; // loads it
+        else LoadShown();
     }
 
     public void ShowAndActivate()

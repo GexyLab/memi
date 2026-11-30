@@ -1,5 +1,6 @@
 // The status icon: shows whether the Memi Windows service runs and answers, notifies when it stops, checks the
-// computer settings file when it is saved, and owns the Memi window (one per user session).
+// computer settings file when it is saved, and owns the Memi window (one per user session). When an online update
+// replaces memi-tray.exe, the icon starts the new one (--relaunch) and closes.
 using System;
 using System.Drawing;
 using System.IO;
@@ -27,6 +28,9 @@ sealed class TrayContext : ApplicationContext
     string where = "";
     bool probing;
     string lastHash = Settings.Hash(Paths.Config);
+    readonly string self = Application.ExecutablePath;
+    readonly string selfStamp = Stamp(Application.ExecutablePath);
+    bool relaunching;
     Action balloonAction;
 
     public State Current { get { return state; } }
@@ -52,7 +56,7 @@ sealed class TrayContext : ApplicationContext
         openWait = ThreadPool.RegisterWaitForSingleObject(openEvent, delegate { ui.Post(delegate { OpenWindow(); }, null); }, null, -1, false);
 
         poll.Interval = 5000;
-        poll.Tick += delegate { Poll(); };
+        poll.Tick += delegate { Poll(); CheckSelf(); };
         poll.Start();
         Poll();
 
@@ -97,6 +101,12 @@ sealed class TrayContext : ApplicationContext
     {
         if (window == null || window.IsDisposed) window = new MainWindow(this);
         window.ShowAndActivate();
+    }
+
+    public void OpenModules(bool check)
+    {
+        if (window == null || window.IsDisposed) window = new MainWindow(this);
+        window.ShowModules(check);
     }
 
     public void OpenLog()
@@ -251,6 +261,31 @@ sealed class TrayContext : ApplicationContext
         lastHash = Settings.Hash(Paths.Config);
         Applying = false;
         Poll();
+    }
+
+    static string Stamp(string file)
+    {
+        try { var fi = new FileInfo(file); return fi.Exists ? fi.Length + "/" + fi.LastWriteTimeUtc.Ticks : ""; }
+        catch { return ""; }
+    }
+
+    // An update (or a rollback) put another memi-tray.exe in place of this one: start it and close this icon.
+    // The new one waits until this process has let go of the session's mutex.
+    void CheckSelf()
+    {
+        if (relaunching || selfStamp == "") return;
+        string now = Stamp(self);
+        if (now == "" || now == selfStamp) return; // missing for a moment while the files are swapped
+        try
+        {
+            if (DateTime.UtcNow - File.GetLastWriteTimeUtc(self) < TimeSpan.FromSeconds(2)) return; // still being written
+        }
+        catch { return; }
+        relaunching = true;
+        bool open = window != null && !window.IsDisposed && window.Visible;
+        try { System.Diagnostics.Process.Start(self, open ? "--relaunch --open" : "--relaunch"); }
+        catch { relaunching = false; return; }
+        ExitThread();
     }
 
     protected override void ExitThreadCore()

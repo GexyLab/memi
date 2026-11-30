@@ -21,7 +21,7 @@ indietro; la scheda *Moduli* funziona nelle quattro lingue (screenshot).
   - [x] 1a. Moduli nel codice Node: scoperta, `module.json`, impostazioni per utente, `recall`, comandi, strumenti MCP, isolamento errori
   - [x] 1b. Supervisore del servizio e aggiornamento (`src/update.js`): manifesto, firma, download, prova, scambio, ritorno indietro
   - [x] 1c. `scripts/publish.mjs dev|prod`, chiave di firma, `.github/workflows/test.yml`, release da «pubblica prod»
-  - [ ] 1d. Finestra: scheda *Moduli*, impostazioni dei moduli generate, stato degli aggiornamenti; installer (permessi, collegamenti)
+  - [x] 1d. Finestra: scheda *Moduli*, impostazioni dei moduli generate, stato degli aggiornamenti; installer (permessi, collegamenti)
   - [ ] 1e. README EN/IT, CHANGELOG, «pubblica prod» della 0.5.0
 - [ ] 2. Modulo `request-shaping` 0.1.0: brief e passaggi di consegne (CLI, MCP, rimando a inizio sessione, proxy)
 - [ ] 3. `request-shaping` 0.2.0: avviso sulle richieste ampie e sul contesto (prova reale di un aggiornamento online)
@@ -104,6 +104,17 @@ indietro; la scheda *Moduli* funziona nelle quattro lingue (screenshot).
   permesso di modifica su `{app}` e su `%ProgramData%\Memi\state`; la finestra legge lo stato da quel file, chiede
   `POST /update/check` all'apertura (auto) o `{ "apply": true }` per *Aggiorna ora*, ed esegue `amem update rollback`
   come amministratore per *Torna alla versione precedente*.
+- 1d fatta (2026-11-30): `memi-service.xml` esegue `supervise`; l'installer dà a `NT SERVICE\memi` la modifica su
+  `{app}` e su `%ProgramData%\Memi\state` e cancella `.update`, `app` e `modules` all'installazione e alla
+  disinstallazione; `build.ps1` mette `modules/` nell'installer (non nello stage di `prod`). Finestra: scheda *Moduli*
+  (`ModulesPage.cs`) con stato da `state\update.json`, *Controlla ora* / *Aggiorna ora* via `POST /update/check` (se il
+  servizio non risponde: `amem update check --json` come utente, `memi-tray.exe --update apply` come amministratore),
+  *Torna alla versione precedente…* (`--update rollback`, attivo se `.update\journal.json` è `done`), elenco dei moduli
+  con interruttore e impostazioni generate; *Impostazioni* con `updates.mode` e `updates.checkHours`; *Informazioni*
+  apre la scheda *Moduli*; all'apertura della finestra in modalità `auto` parte un controllo. `memi-tray.exe` si
+  riavvia da solo quando il suo file cambia (`--relaunch`, attende il mutex fino a 30 s). Link `blob/main` →
+  `blob/development`. Provato: scheda con i moduli di prova (screenshot in italiano), controllo da sorgenti, riavvio
+  dell'icona dopo la sostituzione del file. **Non provato:** un aggiornamento reale da `production` (è la 1e).
 - 1c fatta (2026-11-29): `scripts/publish.mjs keygen|dev|prod`; chiave di firma creata in
   `%USERPROFILE%\.memi-publish\signing-key.pem` (da salvare in un posto sicuro: senza, nessun aggiornamento può più
   arrivare ai Memi installati), chiave pubblica in `src/update-key.js`. `packaging/downloads.json` tiene le versioni

@@ -1,7 +1,8 @@
 ﻿; Inno Setup 6 script for the Memi Windows installer. Built by packaging\build.ps1:
 ;   ISCC /DAppVersion=x.y.z /DStageDir=<build\stage> memi.iss
 ; Installs to {app} (C:\Program Files\Memi), writes %ProgramData%\Memi\config.json on first install,
-; registers the "memi" Windows service (WinSW) running as the virtual account NT SERVICE\memi,
+; registers the "memi" Windows service (WinSW) running as the virtual account NT SERVICE\memi, which may modify
+; {app} (it installs the online updates) and writes %ProgramData%\Memi\logs and \state,
 ; and installs memi-tray.exe: the status icon, started at sign-in for every user, and the Memi window
 ; (Start menu entry "Memi"). Languages: English, Italian, and Russian / Chinese (Simplified) when the
 ; compiler ships their message files.
@@ -98,15 +99,27 @@ Name: "addtopath"; Description: "{cm:AddToPath}"
 [Dirs]
 Name: "{commonappdata}\Memi"; Flags: uninsneveruninstall
 Name: "{commonappdata}\Memi\logs"; Flags: uninsneveruninstall
+Name: "{commonappdata}\Memi\state"; Flags: uninsneveruninstall
 
 [Files]
 Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [InstallDelete]
+; What online updates left: the installer brings a complete app\ and modules\, and a rollback must never put back
+; files older than the installer's.
+Type: filesandordirs; Name: "{app}\.update"
+Type: filesandordirs; Name: "{app}\app"
+Type: filesandordirs; Name: "{app}\modules"
 ; Shortcuts of 0.3.0: a Start menu folder and a localized sign-in shortcut.
 Type: filesandordirs; Name: "{autoprograms}\Memi"
 Type: files; Name: "{commonstartup}\Memi status icon.lnk"
 Type: files; Name: "{commonstartup}\Icona di stato di Memi.lnk"
+
+[UninstallDelete]
+; Files that online updates added (setup does not know them).
+Type: filesandordirs; Name: "{app}\.update"
+Type: filesandordirs; Name: "{app}\app"
+Type: filesandordirs; Name: "{app}\modules"
 
 [Icons]
 ; The Memi window (starts the status icon too), and the status icon for every user at sign-in.
@@ -326,9 +339,11 @@ begin
   end;
   // Least privilege: a virtual service account instead of LocalSystem.
   RunHidden(ExpandConstant('{sys}\sc.exe'), 'config {#ServiceName} obj= "{#ServiceAccount}"');
-  Grant(ExpandConstant('{app}'), '(OI)(CI)RX');
+  // Modify on the program folder: the service installs the online updates itself (design decision 4).
+  Grant(ExpandConstant('{app}'), '(OI)(CI)M');
   Grant(ExpandConstant('{commonappdata}\Memi'), '(OI)(CI)RX');
   Grant(ExpandConstant('{commonappdata}\Memi\logs'), '(OI)(CI)M');
+  Grant(ExpandConstant('{commonappdata}\Memi\state'), '(OI)(CI)M');
   if (D <> '') and (Pos('%', D) = 0) and (Copy(D, 1, 1) <> '~') then
   begin
     ForceDirectories(D);

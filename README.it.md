@@ -132,7 +132,7 @@ Cosa configura l'installer:
 | Impostazioni personali | `settings.json` nella cartella dei dati (creato la prima volta che ne cambi una) |
 | Log del servizio | `C:\ProgramData\Memi\logs\` (ruotati a 10 MB, 5 file conservati) |
 | Database della memoria | la cartella dei dati che hai scelto (`memory.db` + file WAL) |
-| Servizio Windows | nome `memi`, "Memi (Agentic Memory)", avvio automatico (ritardato), riavviato in caso di errore, eseguito con l'account virtuale `NT SERVICE\memi` (privilegi minimi, non LocalSystem) con accesso in scrittura solo alle cartelle dei dati e dei log |
+| Servizio Windows | nome `memi`, "Memi (Agentic Memory)", avvio automatico (ritardato), riavviato in caso di errore, eseguito con l'account virtuale `NT SERVICE\memi` (privilegi minimi, non LocalSystem). Esegue `amem supervise`, che tiene in funzione `amem serve` e installa gli [aggiornamenti online](#moduli-e-aggiornamenti-online). Accesso in scrittura: la cartella dei dati, `C:\ProgramData\Memi\logs` e `\state`, e la cartella del programma (per installare gli aggiornamenti) |
 | Icona di stato e finestra di Memi | `memi-tray.exe`: l'icona nell'area di notifica, avviata all'accesso per ogni utente (cartella Esecuzione automatica), e la finestra |
 | Menu Start | *Memi*: apre la finestra di Memi (e avvia l'icona di stato se non è attiva) |
 
@@ -166,11 +166,12 @@ preferenza del tuo account Windows). Numeri e date seguono il formato regionale 
 
 | Scheda | Cosa ci fai |
 |---|---|
-| **Impostazioni** | *Le tue impostazioni*: agente e famiglia di modelli predefiniti, unione dei duplicati, conservazione del diario, quando proporre il consolidamento, e la tabella del richiamo (budget, numero massimo di voci, punteggio minimo e pausa tra le ripetizioni per ogni momento). Vengono salvate in `settings.json` nella cartella dei dati, senza permessi di amministratore, e Memi le applica subito (il servizio rilegge il file da solo). *Riporta le tue impostazioni ai valori del computer* le rimuove. *Servizio (tutto il computer)*: indirizzo, porta, accesso dalla rete, nomi host consentiti, dimensione delle richieste, proxy attivo o no, cartella dei dati. Salvarle chiede a Windows i permessi di amministratore, le controlla, scrive `config.json` e riavvia il servizio; una nuova cartella dei dati riceve anche il permesso di scrittura del servizio. *Modifica file JSON* apre l'uno o l'altro file nel Blocco note. |
+| **Impostazioni** | *Le tue impostazioni*: agente e famiglia di modelli predefiniti, unione dei duplicati, conservazione del diario, quando proporre il consolidamento, e la tabella del richiamo (budget, numero massimo di voci, punteggio minimo e pausa tra le ripetizioni per ogni momento). Vengono salvate in `settings.json` nella cartella dei dati, senza permessi di amministratore, e Memi le applica subito (il servizio rilegge il file da solo). *Riporta le tue impostazioni ai valori del computer* le rimuove. *Servizio (tutto il computer)*: indirizzo, porta, accesso dalla rete, nomi host consentiti, dimensione delle richieste, proxy attivo o no, cartella dei dati. Salvarle chiede a Windows i permessi di amministratore, le controlla, scrive `config.json` e riavvia il servizio; una nuova cartella dei dati riceve anche il permesso di scrittura del servizio. *Modifica file JSON* apre l'uno o l'altro file nel Blocco note. Anche *Aggiornamenti* (automatici o manuali) e *Controlla ogni (ore)* sono impostazioni del servizio. |
 | **Memoria** | *Regole*: cerca e filtra per tipo, ambito, stato e fonte; seleziona una regola per modificarne testo, motivo, inneschi (parole chiave, strumenti, regex sui comandi, glob sui file, "solo su questi inneschi", "sempre a inizio sessione"), tipo e ambito. *✓ Giusta* e *✗ Sbagliata…* valgono come tua conferma o correzione. *Ritira* / *Ripristina*; *Elimina definitivamente…* cancella una regola non più attiva, con i suoi collegamenti. *+ Nuova regola* ne aggiunge una scritta da te, che ogni IA legge come tua. *Da consolidare*: gli eventi grezzi del diario in attesa di `amem digest`, con ciò che l'assistente aveva detto prima; segnali come fatti o scartali (trasformarli in regole resta un compito per un'IA). *Agenti*: i client di rete e i loro token; *Aggiungi…* ne crea uno e mostra il token una sola volta, con l'indirizzo REST/MCP e, con un'API a monte, l'URL del proxy; *Revoca…* può anche ritirare le regole che l'agente ha imparato. |
+| **Moduli** | *Aggiornamenti*: la versione installata, se gli aggiornamenti sono automatici o manuali, l'esito dell'ultimo controllo (aggiornato, disponibile con cosa cambia, in installazione, installato, serve l'installer, non riuscito, annullato), *Controlla ora*, *Aggiorna ora* e *Torna alla versione precedente…* (chiede i permessi di amministratore). Il lavoro lo fa il servizio; se non è in funzione, la finestra controlla da sé e installa come amministratore. *Moduli*: ogni modulo installato con nome, versione e id, l'interruttore *Attivo*, la descrizione, i comandi e gli strumenti MCP che aggiunge, perché non si carica (se è così), e le sue impostazioni, generate dal suo `module.json` (casella, numero con limiti, elenco, testo) con *Salva*, *Annulla modifiche* e *Riporta ai valori del modulo*. Attivazione e impostazioni dei moduli sono personali (`settings.json`) e valgono subito. |
 | **Sincronizzazione cloud** | In arrivo: la stessa memoria su più computer. Oggi nulla lascia il tuo computer. |
 | **Log** | I file di log del servizio in `C:\ProgramData\Memi\logs\`: *Uscita del servizio* (`memi-service.out.log`), *Errori* (`memi-service.err.log`), *Gestore del servizio (WinSW)* (`memi-service.wrapper.log`) e i file più vecchi ruotati. Sola lettura, righe più recenti in fondo; di un file grande si vedono gli ultimi 512 KB. *Segui le nuove righe* (attivo di default) rilegge il file ogni 2 secondi mentre la scheda è visibile e, se sei risalito nel testo, resta dove sei. *Apri nel Blocco note* e *Apri cartella* per il file intero. |
-| **Informazioni** | Versione, stato del servizio con *Riavvia servizio*, dove si trovano il programma, i due file delle impostazioni, la memoria e i log (*Apri* li mostra in Esplora file), quante regole ed eventi ci sono, la versione di Node.js inclusa. *Verifica aggiornamenti* chiede a GitHub l'ultima release, solo quando lo premi. Collegamenti a guida, novità, licenza, componenti di terze parti e segnalazione dei problemi. |
+| **Informazioni** | Versione, stato del servizio con *Riavvia servizio*, dove si trovano il programma, i due file delle impostazioni, la memoria e i log (*Apri* li mostra in Esplora file), quante regole ed eventi ci sono, la versione di Node.js inclusa. *Verifica aggiornamenti* apre la scheda *Moduli* e controlla lì. Collegamenti a guida, novità, licenza, componenti di terze parti e segnalazione dei problemi. |
 
 La finestra lavora tramite il Node.js incluso e `amem rpc` (una richiesta JSON sullo standard input, una risposta
 JSON), quindi usa lo stesso codice e gli stessi controlli del comando `amem`, e funziona anche a servizio fermo.
@@ -308,6 +309,10 @@ amem update apply       # install now (as administrator)
 amem update rollback    # back to the previous version (as administrator)
 amem update status      # last check and its result
 ```
+
+La scheda *Moduli* della [finestra di Memi](#la-finestra-di-memi) mostra le stesse cose e ha gli stessi pulsanti.
+Quando un aggiornamento sostituisce `memi-tray.exe`, l'icona di stato avvia quello nuovo e si chiude da sola
+(`--relaunch`).
 ## Collegare i client IA
 
 Ogni client ha un'**identità**: un nome di agente (es. `codex`) e una **famiglia** di modelli. Le famiglie sono
@@ -509,7 +514,7 @@ powershell -ExecutionPolicy Bypass -File packaging\build.ps1 # installer in buil
 `build.ps1` scarica Node.js e WinSW una sola volta in `build\cache` e ne verifica gli hash SHA-256. Assembla
 `build\stage` e genera il modello di `config.json` dai valori predefiniti in `src/config.js`. Compila l'icona di
 stato e la finestra di Memi (`packaging/tray/*.cs`: `Program`, `Tray`, `MainWindow` con la scheda Impostazioni,
-`MemoryPage`, `AboutPage` con la scheda Cloud, `Core` con il ponte `amem rpc`, `Ui`, `Art`, e `Strings` con i testi
+`MemoryPage`, `ModulesPage`, `LogPage`, `AboutPage` con la scheda Cloud, `Core` con il ponte `amem rpc`, `Ui`, `Art`, e `Strings` con i testi
 in inglese, italiano, cinese e russo) con il compilatore C# del .NET Framework incluso in Windows (C# 5, sorgenti
 UTF-8); l'immagine dell'icona la disegna il programma stesso. Poi esegue i test con il Node.js incluso e compila
 `packaging/memi.iss`. I messaggi russi e cinesi (semplificato) di Inno Setup vengono usati se il compilatore li ha.

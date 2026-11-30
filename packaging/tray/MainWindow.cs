@@ -1,4 +1,4 @@
-// The Memi window: Settings, Memory, Cloud sync, Log, About. Closing it only hides it; the icon keeps running.
+// The Memi window: Settings, Memory, Modules, Cloud sync, Log, About. Closing it only hides it; the icon keeps running.
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -10,9 +10,10 @@ sealed class MainWindow : Form
     readonly TabControl tabs = new TabControl { Dock = DockStyle.Fill };
     readonly SettingsPage settings;
     readonly MemoryPage memory;
+    readonly ModulesPage modules;
     readonly LogPage log;
     readonly AboutPage about;
-    bool closing;
+    bool closing, shownOnce;
 
     public MainWindow(TrayContext tray)
     {
@@ -25,16 +26,18 @@ sealed class MainWindow : Form
 
         settings = new SettingsPage(tray);
         memory = new MemoryPage();
+        modules = new ModulesPage(tray);
         log = new LogPage();
         about = new AboutPage(tray);
         Add(L.T("tab.settings"), settings);
         Add(L.T("tab.memory"), memory);
+        Add(L.T("tab.modules"), modules);
         Add(L.T("tab.cloud"), new CloudPage());
         Add(L.T("tab.log"), log);
         Add(L.T("tab.about"), about);
         Controls.Add(tabs);
         tabs.SelectedIndexChanged += delegate { LoadShown(); };
-        Shown += delegate { LoadShown(); };
+        Shown += delegate { shownOnce = true; LoadShown(); };
     }
 
     void Add(string title, Control page)
@@ -58,15 +61,25 @@ sealed class MainWindow : Form
         Control page = tabs.SelectedTab != null && tabs.SelectedTab.Controls.Count > 0 ? tabs.SelectedTab.Controls[0] : null;
         if (page == settings) settings.Reload(false);
         else if (page == memory) memory.Reload();
+        else if (page == modules) modules.Reload();
         else if (page == log) log.Reload();
         else if (page == about) about.Reload();
     }
 
     // Shows the window on the Log tab, with the files read again.
-    public void ShowLog()
+    public void ShowLog() { ShowPage(log); }
+
+    // Shows the window on the Modules tab; `check`: also asks for an update check, as Check now does.
+    public void ShowModules(bool check)
+    {
+        ShowPage(modules);
+        if (check) modules.CheckNow();
+    }
+
+    void ShowPage(Control page)
     {
         ShowAndActivate();
-        int i = tabs.TabPages.IndexOf((TabPage)log.Parent);
+        int i = tabs.TabPages.IndexOf((TabPage)page.Parent);
         if (tabs.SelectedIndex != i) tabs.SelectedIndex = i; // loads it
         else LoadShown();
     }
@@ -74,11 +87,15 @@ sealed class MainWindow : Form
     public void ShowAndActivate()
     {
         bool wasVisible = Visible;
-        if (!wasVisible) Show();
+        if (!wasVisible)
+        {
+            Show();
+            ModulesPage.AskIfAuto(); // automatic updates: opening the window is one of the moments to check
+        }
         if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
         Activate();
         BringToFront();
-        if (wasVisible) LoadShown();
+        if (wasVisible || shownOnce) LoadShown(); // the first time, Shown loads the page
     }
 
     public void CloseForGood()
@@ -116,7 +133,8 @@ sealed class SettingsPage : UserControl
     readonly NumericUpDown merge = Num(0.05m, 1m, 2, 0.05m), retention = Num(1, 36500, 0, 1), notice = Num(1, 100000, 0, 1);
     readonly DataGridView recall = new DataGridView();
     readonly TextBox host = new TextBox(), allowedHosts = new TextBox(), dataDir = new TextBox();
-    readonly NumericUpDown port = Num(1, 65535, 0, 1), maxBody = Num(1, 256, 0, 1);
+    readonly NumericUpDown port = Num(1, 65535, 0, 1), maxBody = Num(1, 256, 0, 1), checkHours = Num(1, 8760, 0, 1);
+    readonly ComboBox updates;
     readonly CheckBox allowRemote = new CheckBox { AutoSize = true }, proxy = new CheckBox { AutoSize = true };
     readonly Label userFileNote, machineFileNote;
     readonly Button save, cancel, editJson;
@@ -139,6 +157,8 @@ sealed class SettingsPage : UserControl
         var familyItems = new List<Item>();
         foreach (string f in Families) familyItems.Add(new Item(f, f));
         family = Ui.Combo(true, familyItems.ToArray());
+        updates = Ui.Combo(false, new Item("auto", L.T("set.updates.auto")), new Item("manual", L.T("set.updates.manual")));
+        updates.Width = Ui.Px(300);
         agent.Width = Ui.Px(170);
         host.Width = Ui.Px(170);
         dataDir.Width = Ui.Px(380);
@@ -205,6 +225,8 @@ sealed class SettingsPage : UserControl
         var dirNote = Ui.Note(L.T("set.dataDirNote"));
         m.Controls.Add(dirNote, 1, 7);
         m.SetColumnSpan(dirNote, 3);
+        AddPair(m, 8, 0, L.T("set.updates"), updates);
+        AddPair(m, 8, 2, L.T("set.checkHours"), checkHours);
         stack.Controls.Add(Ui.Group(L.T("set.computer") + "  —  " + L.T("set.needsAdmin"), m));
 
         scroll.Controls.Add(stack);
@@ -232,13 +254,14 @@ sealed class SettingsPage : UserControl
 
         foreach (Control c in new Control[] { agent, family, host, allowedHosts, dataDir })
             c.TextChanged += delegate { Changed(); };
-        foreach (NumericUpDown n in new[] { merge, retention, notice, port, maxBody })
+        foreach (NumericUpDown n in new[] { merge, retention, notice, port, maxBody, checkHours })
         {
             n.ValueChanged += delegate { Changed(); };
             n.KeyUp += delegate { Changed(); };
         }
         allowRemote.CheckedChanged += delegate { Changed(); };
         proxy.CheckedChanged += delegate { Changed(); };
+        updates.SelectedIndexChanged += delegate { Changed(); };
         recall.CellValueChanged += delegate { Changed(); };
         language.SelectedIndexChanged += delegate { LanguageChanged(); };
         Ui.Select(language, L.Chosen);
@@ -341,6 +364,8 @@ sealed class SettingsPage : UserControl
         v["server.allowedHosts"] = hosts.ToArray();
         v["server.maxBodyMB"] = (int)maxBody.Value;
         v["proxy.enabled"] = proxy.Checked;
+        v["updates.mode"] = Ui.Value(updates);
+        v["updates.checkHours"] = (int)checkHours.Value;
         v["dataDir"] = dataDir.Text.Trim().Replace('\\', '/');
         return v;
     }
@@ -425,6 +450,8 @@ sealed class SettingsPage : UserControl
             allowedHosts.Text = string.Join(", ", Json.Strings(v, "server.allowedHosts"));
             maxBody.Value = Clamp(maxBody, Json.Num(v, "server.maxBodyMB", 8));
             proxy.Checked = Json.Bool(v, "proxy.enabled");
+            Ui.Select(updates, Json.Str(v, "updates.mode"));
+            checkHours.Value = Clamp(checkHours, Json.Num(v, "updates.checkHours", 24));
             dataDir.Text = Json.Str(v, "dataDir").Replace('/', '\\');
             loaded = new Dictionary<string, string>();
             foreach (var kv in Current()) loaded[kv.Key] = Repr(kv.Value);

@@ -21,7 +21,7 @@ static class L
 
     public static string GuideUrl
     {
-        get { return Code == "it" ? "https://github.com/GexyLab/memi/blob/main/README.it.md" : "https://github.com/GexyLab/memi#readme"; }
+        get { return Code == "it" ? "https://github.com/GexyLab/memi/blob/development/README.it.md" : "https://github.com/GexyLab/memi#readme"; }
     }
 
     public static void Init()
@@ -78,6 +78,7 @@ static class L
 
         A("tab.settings", "Settings", "Impostazioni", "设置", "Настройки");
         A("tab.memory", "Memory", "Memoria", "记忆", "Память");
+        A("tab.modules", "Modules", "Moduli", "模块", "Модули");
         A("tab.cloud", "Cloud sync", "Sincronizzazione cloud", "云同步", "Облачная синхронизация");
         A("tab.log", "Log", "Log", "日志", "Журнал");
         A("tab.about", "About", "Informazioni", "关于", "О программе");
@@ -164,6 +165,12 @@ static class L
         A("set.proxy", "Memory proxy for AI APIs enabled", "Proxy della memoria per le API IA attivo", "启用 AI API 记忆代理", "Прокси памяти для API ИИ включён");
         A("set.allowedHosts", "Allowed host names", "Nomi host consentiti", "允许的主机名", "Разрешённые имена хостов");
         A("set.allowedHostsCue", "none (comma separated)", "nessuno (separati da virgola)", "无（用逗号分隔）", "нет (через запятую)");
+        A("set.updates", "Updates", "Aggiornamenti", "更新", "Обновления");
+        A("set.updates.auto", "Automatic (check and install)", "Automatici (controlla e installa)", "自动（检查并安装）",
+            "Автоматически (проверять и устанавливать)");
+        A("set.updates.manual", "Manual (only from the Modules tab)", "Manuali (solo dalla scheda Moduli)", "手动（仅在“模块”选项卡中）",
+            "Вручную (только на вкладке «Модули»)");
+        A("set.checkHours", "Check every (hours)", "Controlla ogni (ore)", "检查间隔（小时）", "Проверять каждые (часов)");
         A("set.maxBody", "Max request size (MB)", "Dimensione max richiesta (MB)", "最大请求大小（MB）", "Макс. размер запроса (МБ)");
         A("set.dataDir", "Memory data folder", "Cartella dei dati della memoria", "记忆数据文件夹", "Папка данных памяти");
         A("set.dataDirNote", "Changing it does not move memory.db: move the file yourself, or Memi starts there with an empty memory.",
@@ -321,6 +328,72 @@ static class L
             "代理基础 URL（客户端保留自己的 API 密钥）", "Базовый URL прокси (клиент сохраняет свой ключ API)");
         A("ag.copy", "Copy token", "Copia token", "复制令牌", "Копировать токен");
 
+        // Modules: updates
+        A("up.title", "Updates", "Aggiornamenti", "更新", "Обновления");
+        A("up.version", "Installed: Memi {0} · updates {1}", "Installato: Memi {0} · aggiornamenti {1}", "已安装：Memi {0} · 更新：{1}",
+            "Установлено: Memi {0} · обновления: {1}");
+        A("up.auto", "automatic", "automatici", "自动", "автоматически");
+        A("up.manual", "manual", "manuali", "手动", "вручную");
+        A("up.check", "Check now", "Controlla ora", "立即检查", "Проверить сейчас");
+        A("up.apply", "Update now", "Aggiorna ora", "立即更新", "Обновить сейчас");
+        A("up.rollback", "Back to the previous version…", "Torna alla versione precedente…", "恢复到上一版本…", "Вернуть предыдущую версию…");
+        A("up.rollbackConfirm", "Put back the version that was installed before the last update? The Memi service restarts.",
+            "Rimettere la versione installata prima dell'ultimo aggiornamento? Il servizio Memi si riavvia.",
+            "恢复到上次更新之前安装的版本？Memi 服务将重新启动。",
+            "Вернуть версию, установленную до последнего обновления? Служба Memi будет перезапущена.");
+        A("up.checking", "Checking…", "Controllo in corso…", "正在检查…", "Проверка…");
+        A("up.never", "Not checked yet.", "Non ancora controllato.", "尚未检查。", "Ещё не проверялось.");
+        A("up.last", "Last check: {0}", "Ultimo controllo: {0}", "上次检查：{0}", "Последняя проверка: {0}");
+        A("up.upToDate", "Memi and its modules are up to date.", "Memi e i suoi moduli sono aggiornati.", "Memi 及其模块已是最新。",
+            "Memi и его модули обновлены.");
+        A("up.available", "Update available: Memi {0} ({1}).", "Aggiornamento disponibile: Memi {0} ({1}).", "有可用更新：Memi {0}（{1}）。",
+            "Доступно обновление: Memi {0} ({1}).");
+        A("up.module", "module {0}: {1} → {2}", "modulo {0}: {1} → {2}", "模块 {0}：{1} → {2}", "модуль {0}: {1} → {2}");
+        A("up.new", "new", "nuovo", "新", "новый");
+        A("up.removed", "removed", "rimosso", "已移除", "удалён");
+        A("up.applying", "Installing the update…", "Installazione dell'aggiornamento…", "正在安装更新…", "Установка обновления…");
+        A("up.installed", "Update installed.", "Aggiornamento installato.", "更新已安装。", "Обновление установлено.");
+        A("up.needsInstaller", "This update needs Memi {0} or newer, installed with the installer.",
+            "Questo aggiornamento richiede Memi {0} o successivo, installato con l'installer.",
+            "此更新需要先用安装程序安装 Memi {0} 或更高版本。",
+            "Для этого обновления нужна Memi {0} или новее, установленная установщиком.");
+        A("up.download", "Download the installer", "Scarica l'installer", "下载安装程序", "Скачать установщик");
+        A("up.downgrade", "The published version is older than this one: it is not installed.",
+            "La versione pubblicata è più vecchia di questa: non viene installata.",
+            "发布的版本比当前版本旧：不会安装。", "Опубликованная версия старее установленной: она не устанавливается.");
+        A("up.failedBefore", "This update failed here before and was undone: it is not tried again.",
+            "Questo aggiornamento è già fallito qui ed è stato annullato: non viene ritentato.",
+            "此更新之前在这里失败并已撤销：不会再次尝试。", "Это обновление уже не удалось здесь и было отменено: повторно оно не устанавливается.");
+        A("up.failed", "The last check failed: {0}", "L'ultimo controllo non è riuscito: {0}", "上次检查失败：{0}", "Последняя проверка не удалась: {0}");
+        A("up.rolledBack", "The new version did not start, so the previous one was put back: {0}",
+            "La nuova versione non è partita, quindi è stata rimessa la precedente: {0}",
+            "新版本未能启动，已恢复上一版本：{0}", "Новая версия не запустилась, поэтому восстановлена предыдущая: {0}");
+        A("up.rolledBackByUser", "Back to the previous version.", "Tornato alla versione precedente.", "已恢复到上一版本。",
+            "Восстановлена предыдущая версия.");
+        A("up.notInstalled", "Online updates work only in an installed Memi.", "Gli aggiornamenti online funzionano solo in un Memi installato.",
+            "在线更新仅适用于已安装的 Memi。", "Онлайн-обновления работают только в установленной Memi.");
+        A("up.tooSoon", "Memi was asked less than 30 seconds ago: try again in a moment.",
+            "Memi ha ricevuto la stessa richiesta meno di 30 secondi fa: riprova tra poco.",
+            "30 秒内已请求过一次：请稍后再试。", "Запрос был менее 30 секунд назад: повторите чуть позже.");
+        A("up.runFailed", "The update did not complete:", "L'aggiornamento non è stato completato:", "更新未完成：", "Обновление не завершено:");
+        A("up.note", "Updates come signed from the production branch of GexyLab/memi on GitHub: Memi checks the signature and every file before changing anything, and keeps the previous version. Automatic or manual: Settings tab.",
+            "Gli aggiornamenti arrivano firmati dal branch production di GexyLab/memi su GitHub: Memi controlla la firma e ogni file prima di cambiare qualcosa, e conserva la versione precedente. Automatici o manuali: scheda Impostazioni.",
+            "更新经签名，来自 GitHub 上 GexyLab/memi 的 production 分支：Memi 在更改任何内容之前会检查签名和每个文件，并保留上一版本。自动或手动：见“设置”选项卡。",
+            "Обновления приходят подписанными из ветки production репозитория GexyLab/memi на GitHub: Memi проверяет подпись и каждый файл, прежде чем что-либо менять, и сохраняет предыдущую версию. Автоматически или вручную: вкладка «Настройки».");
+
+        // Modules: list
+        A("mod.none", "No modules installed yet. Official modules arrive with the updates.",
+            "Ancora nessun modulo installato. I moduli ufficiali arrivano con gli aggiornamenti.",
+            "尚未安装模块。官方模块会随更新一起提供。", "Модули пока не установлены. Официальные модули приходят вместе с обновлениями.");
+        A("mod.note", "On/off and module settings are yours (settings.json in your data folder) and apply at once.",
+            "Attivazione e impostazioni dei moduli sono tue (settings.json nella cartella dei dati) e valgono subito.",
+            "模块的开关和设置属于你自己（数据文件夹中的 settings.json），立即生效。",
+            "Включение и настройки модулей — ваши личные (settings.json в папке данных) и применяются сразу.");
+        A("mod.on", "On", "Attivo", "启用", "Включён");
+        A("mod.problem", "Not loaded: {0}", "Non caricato: {0}", "未加载：{0}", "Не загружен: {0}");
+        A("mod.adds", "Adds: {0}", "Aggiunge: {0}", "提供：{0}", "Добавляет: {0}");
+        A("mod.reset", "Reset to the module's values", "Riporta ai valori del modulo", "恢复为模块默认值", "Вернуть значения модуля");
+
         // Log
         A("log.file", "File", "File", "文件", "Файл");
         A("log.kind.out", "Service output", "Uscita del servizio", "服务输出", "Вывод службы");
@@ -351,14 +424,8 @@ static class L
             "активных правил: {0}, неактивных: {1} · событий к обобщению: {2} · агентов: {3}");
         A("about.node", "Bundled Node.js", "Node.js incluso", "内置 Node.js", "Встроенный Node.js");
         A("about.check", "Check for updates", "Verifica aggiornamenti", "检查更新", "Проверить обновления");
-        A("about.checkNote", "Memi contacts GitHub only when you press this button.", "Memi contatta GitHub solo quando premi questo pulsante.",
-            "仅在你按下此按钮时，Memi 才会联系 GitHub。", "Memi обращается к GitHub только при нажатии этой кнопки.");
-        A("about.checking", "Checking…", "Verifica in corso…", "正在检查…", "Проверка…");
-        A("about.checkFailed", "Could not check: no answer from GitHub.", "Verifica non riuscita: nessuna risposta da GitHub.",
-            "无法检查：GitHub 无响应。", "Не удалось проверить: GitHub не отвечает.");
-        A("about.newer", "Memi {0} is available.", "È disponibile Memi {0}.", "Memi {0} 已发布。", "Доступна Memi {0}.");
-        A("about.upToDate", "Memi {0} is up to date.", "Memi {0} è aggiornato.", "Memi {0} 已是最新版本。", "Memi {0} — последняя версия.");
-        A("about.download", "Download", "Scarica", "下载", "Скачать");
+        A("about.checkNote", "Updates and modules are in the Modules tab.", "Aggiornamenti e moduli sono nella scheda Moduli.",
+            "更新和模块位于“模块”选项卡中。", "Обновления и модули находятся на вкладке «Модули».");
         A("about.guide", "Guide", "Guida", "指南", "Руководство");
         A("about.changes", "What's new", "Novità", "更新内容", "Что нового");
         A("about.license", "License", "Licenza", "许可证", "Лицензия");

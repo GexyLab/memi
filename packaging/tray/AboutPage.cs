@@ -1,4 +1,4 @@
-// The About tab (version, service, files, content, updates, links) and the Cloud sync tab (coming soon).
+// The About tab (version, service, files, content, updates → Modules tab, links) and the Cloud sync tab (coming soon).
 using System;
 using System.Drawing;
 using System.IO;
@@ -16,9 +16,6 @@ sealed class AboutPage : UserControl
     readonly Button service;
     readonly TableLayoutPanel files = Ui.Grid(3);
     readonly Label content = Ui.Label(""), node = Ui.Label("");
-    readonly Label updateResult = Ui.Label("");
-    readonly LinkLabel download = new LinkLabel { AutoSize = true, Visible = false, Margin = new Padding(3, 6, 3, 3) };
-    string downloadUrl = Repo + "/releases/latest";
 
     public AboutPage(TrayContext tray)
     {
@@ -57,20 +54,16 @@ sealed class AboutPage : UserControl
 
         var update = Ui.Row();
         update.Margin = new Padding(0, Ui.Px(12), 0, 0);
-        update.Controls.Add(Ui.Button(L.T("about.check"), delegate { CheckUpdates(); }));
-        update.Controls.Add(updateResult);
-        download.Text = L.T("about.download");
-        download.LinkClicked += delegate { Actions.Open(downloadUrl); };
-        update.Controls.Add(download);
+        update.Controls.Add(Ui.Button(L.T("about.check"), delegate { tray.OpenModules(true); }));
         stack.Controls.Add(update);
         stack.Controls.Add(Ui.Note(L.T("about.checkNote")));
 
         var links = Ui.Row();
         links.Margin = new Padding(0, Ui.Px(12), 0, 0);
         AddLink(links, L.T("about.guide"), delegate { Actions.Open(L.GuideUrl); });
-        AddLink(links, L.T("about.changes"), delegate { Actions.Open(Repo + "/blob/main/CHANGELOG.md"); });
-        AddLink(links, L.T("about.license"), delegate { OpenLocal("LICENSE.txt", Repo + "/blob/main/LICENSE"); });
-        AddLink(links, L.T("about.notices"), delegate { OpenLocal("THIRD-PARTY-NOTICES.md", Repo + "/blob/main/packaging/THIRD-PARTY-NOTICES.md"); });
+        AddLink(links, L.T("about.changes"), delegate { Actions.Open(Repo + "/blob/development/CHANGELOG.md"); });
+        AddLink(links, L.T("about.license"), delegate { OpenLocal("LICENSE.txt", Repo + "/blob/development/LICENSE"); });
+        AddLink(links, L.T("about.notices"), delegate { OpenLocal("THIRD-PARTY-NOTICES.md", Repo + "/blob/development/packaging/THIRD-PARTY-NOTICES.md"); });
         AddLink(links, L.T("about.issue"), delegate { Actions.Open(Repo + "/issues"); });
         stack.Controls.Add(links);
         stack.Controls.Add(Ui.Note("© Eugenio Liguori · PolyForm Noncommercial 1.0.0"));
@@ -142,35 +135,6 @@ sealed class AboutPage : UserControl
         var open = Ui.Button(L.T("about.open"), delegate { Actions.Reveal(path); });
         open.Enabled = path != "";
         files.Controls.Add(open, 2, row);
-    }
-
-    // Asks GitHub for the latest release, only when the button is pressed.
-    void CheckUpdates()
-    {
-        updateResult.Text = L.T("about.checking");
-        download.Visible = false;
-        string mine = tray.Version;
-        Ui.Run(this, delegate
-        {
-            ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; // TLS 1.2
-            var req = (HttpWebRequest)WebRequest.Create("https://api.github.com/repos/GexyLab/memi/releases/latest");
-            req.UserAgent = "Memi/" + mine;
-            req.Accept = "application/vnd.github+json";
-            req.Timeout = 15000;
-            using (var r = req.GetResponse())
-            using (var s = new StreamReader(r.GetResponseStream()))
-                return Json.Parse(s.ReadToEnd());
-        }, delegate(object rel)
-        {
-            string tag = Json.Str(rel, "tag_name").TrimStart('v', 'V');
-            string url = Json.Str(rel, "html_url");
-            if (url != "") downloadUrl = url;
-            Version latest, current;
-            if (!System.Version.TryParse(Regex.Replace(tag, "[^0-9.].*$", ""), out latest)) { updateResult.Text = L.T("about.checkFailed"); return; }
-            if (!System.Version.TryParse(Regex.Replace(mine, "[^0-9.].*$", ""), out current)) current = new Version(0, 0);
-            if (latest > current) { updateResult.Text = L.F("about.newer", tag); download.Visible = true; }
-            else updateResult.Text = L.F("about.upToDate", mine);
-        }, delegate { if (updateResult.Text == L.T("about.checking")) updateResult.Text = L.T("about.checkFailed"); });
     }
 }
 

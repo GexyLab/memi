@@ -131,7 +131,7 @@ What the installer sets up:
 | Personal settings | `settings.json` in the data folder (created when you first change one) |
 | Service logs | `C:\ProgramData\Memi\logs\` (rotated at 10 MB, 5 files kept) |
 | Memory database | the data folder you chose (`memory.db` + WAL files) |
-| Windows service | name `memi`, "Memi (Agentic Memory)", automatic (delayed) start, restarted on failure, runs as the virtual account `NT SERVICE\memi` (least privilege, not LocalSystem) with write access only to the data and log folders |
+| Windows service | name `memi`, "Memi (Agentic Memory)", automatic (delayed) start, restarted on failure, runs as the virtual account `NT SERVICE\memi` (least privilege, not LocalSystem). It runs `amem supervise`, which keeps `amem serve` running and installs the [online updates](#modules-and-online-updates). Write access: the data folder, `C:\ProgramData\Memi\logs` and `\state`, and the program folder (to install updates) |
 | Status icon and Memi window | `memi-tray.exe`: the icon in the notification area, started at sign-in for every user (Startup folder), and the window |
 | Start menu | *Memi*: opens the Memi window (and starts the status icon if it is not running) |
 
@@ -165,11 +165,12 @@ follow your Windows regional format.
 
 | Tab | What you do there |
 |---|---|
-| **Settings** | *Your settings*: default agent and model family, duplicate merging, diary retention, when to suggest consolidation, and the recall table (budget, maximum items, minimum score and repeat pause for each moment). They are saved in `settings.json` in the data folder, without administrator rights, and Memi applies them at once (the service picks the file up by itself). *Reset your settings to the computer's values* removes them. *Service (whole computer)*: address, port, network access, allowed host names, request size, proxy on/off, data folder. Saving them asks Windows for administrator rights, checks them, writes `config.json` and restarts the service; a new data folder also gets the service's write access. *Edit JSON file* opens either file in Notepad. |
+| **Settings** | *Your settings*: default agent and model family, duplicate merging, diary retention, when to suggest consolidation, and the recall table (budget, maximum items, minimum score and repeat pause for each moment). They are saved in `settings.json` in the data folder, without administrator rights, and Memi applies them at once (the service picks the file up by itself). *Reset your settings to the computer's values* removes them. *Service (whole computer)*: address, port, network access, allowed host names, request size, proxy on/off, data folder. Saving them asks Windows for administrator rights, checks them, writes `config.json` and restarts the service; a new data folder also gets the service's write access. *Edit JSON file* opens either file in Notepad. *Updates* (automatic or manual) and *Check every (hours)* are service settings too. |
 | **Memory** | *Rules*: search and filter by kind, scope, status and source; select a rule to edit its text, reason, triggers (keywords, tools, command regexes, file globs, "only on these triggers", "always at session start"), kind and scope. *✓ Right* and *✗ Wrong…* count as your own confirmation or correction. *Retire* / *Restore*; *Delete for good…* removes a rule that is no longer active, with its links. *+ New rule* adds one written by you, which every AI reads as yours. *To consolidate*: the raw diary events waiting for `amem digest`, with what the assistant had said before; mark them done or discard them (turning them into rules stays a job for an AI). *Agents*: the network clients and their tokens; *Add…* creates one and shows its token once, with the REST/MCP address and, with an upstream API, the proxy URL; *Revoke…* can also retire the rules the agent learned. |
+| **Modules** | *Updates*: the installed version, whether updates are automatic or manual, the result of the last check (up to date, available with what changes, installing, installed, needs the installer, failed, undone), *Check now*, *Update now* and *Back to the previous version…* (asks for administrator rights). The service does the work; when it is not running, the window checks by itself and installs as administrator. *Modules*: every installed module with name, version and id, its *On* switch, description, the commands and MCP tools it adds, why it does not load (if so), and its settings, generated from its `module.json` (check box, number with limits, list, text) with *Save*, *Undo changes* and *Reset to the module's values*. On/off and module settings are personal (`settings.json`) and apply at once. |
 | **Cloud sync** | Coming soon: the same memory on several computers. Today nothing leaves your computer. |
 | **Log** | The service's log files in `C:\ProgramData\Memi\logs\`: *Service output* (`memi-service.out.log`), *Errors* (`memi-service.err.log`), *Service manager (WinSW)* (`memi-service.wrapper.log`) and the rotated older files. Read-only, newest lines at the bottom; a large file shows its last 512 KB. *Follow new lines* (on by default) re-reads the file every 2 seconds while the tab is on screen and keeps your place if you scrolled up. *Open in Notepad* and *Open folder* for the whole file. |
-| **About** | Version, service state with *Restart service*, where the program, both settings files, the memory and the logs are (*Open* shows them in Explorer), how many rules and events there are, the bundled Node.js version. *Check for updates* asks GitHub for the latest release, only when you press it. Links to the guide, the changelog, the license, the third-party notices and the issue tracker. |
+| **About** | Version, service state with *Restart service*, where the program, both settings files, the memory and the logs are (*Open* shows them in Explorer), how many rules and events there are, the bundled Node.js version. *Check for updates* opens the *Modules* tab and checks there. Links to the guide, the changelog, the license, the third-party notices and the issue tracker. |
 
 The window works through the bundled Node.js and `amem rpc` (one JSON request on standard input, one JSON answer),
 so it uses the same code and checks as the `amem` command, and it works even when the service is stopped.
@@ -305,6 +306,9 @@ amem update apply       # install now (as administrator)
 amem update rollback    # back to the previous version (as administrator)
 amem update status      # last check and its result
 ```
+
+The *Modules* tab of the [Memi window](#the-memi-window) shows the same and has the same buttons. When an update
+replaces `memi-tray.exe`, the status icon starts the new one and closes by itself (`--relaunch`).
 ## Connect your AI clients
 
 Every client has an **identity**: an agent name (e.g. `codex`) and a model **family**. The families are
@@ -506,7 +510,7 @@ powershell -ExecutionPolicy Bypass -File packaging\build.ps1 # installer in buil
 `build.ps1` downloads Node.js and WinSW once into `build\cache` and checks their SHA-256 hashes. It assembles
 `build\stage` and generates the `config.json` template from the defaults in `src/config.js`. It compiles the status
 icon and the Memi window (`packaging/tray/*.cs`: `Program`, `Tray`, `MainWindow` with the Settings tab,
-`MemoryPage`, `AboutPage` with the Cloud tab, `Core` with the `amem rpc` bridge, `Ui`, `Art`, and `Strings` with the
+`MemoryPage`, `ModulesPage`, `LogPage`, `AboutPage` with the Cloud tab, `Core` with the `amem rpc` bridge, `Ui`, `Art`, and `Strings` with the
 English, Italian, Chinese and Russian text) with the .NET Framework C# compiler that ships with Windows (C# 5,
 UTF-8 sources); the icon image is drawn by the program itself. Then it runs the tests with the bundled Node.js and
 compiles `packaging/memi.iss`. Inno Setup's Russian and Chinese (Simplified) messages are used when the compiler

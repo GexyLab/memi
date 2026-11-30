@@ -75,6 +75,16 @@ if ($LASTEXITCODE) { throw 'default config generation failed' }
 
 if ($StageOnly) { Write-Host "staged $Stage"; exit 0 }
 
+# Official modules (modules\<id>, without their tests) for the installer. Not in the -StageOnly layout: «pubblica prod»
+# publishes them separately, under modules/ of the production branch.
+if (Test-Path "$Root\modules") {
+  foreach ($m in Get-ChildItem "$Root\modules" -Directory) {
+    if (-not (Test-Path "$($m.FullName)\module.json")) { continue }
+    Copy-Item -Recurse $m.FullName "$Stage\modules\$($m.Name)"
+    if (Test-Path "$Stage\modules\$($m.Name)\test") { Remove-Item -Recurse -Force "$Stage\modules\$($m.Name)\test" }
+  }
+}
+
 if (-not $SkipTests) {
   Write-Host "tests with the bundled Node.js $(& $node --version)"
   Push-Location $Root

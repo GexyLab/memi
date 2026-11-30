@@ -1,7 +1,25 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 - 2026-11-30
 
+- **Modules**: optional parts of Memi that each person turns on or off (`amem modules`, `amem modules
+  enable|disable <id> [--machine]`, `modules.<id>.*` settings). A module can add recall text, `amem` commands, MCP
+  tools and tables of its own; one that fails to load or throws is skipped and logged in `module-errors.log`.
+- **Online updates** from the `production` branch: Ed25519-signed manifest, every file checked against its SHA-256
+  and size, a full copy of the new version must pass `amem selftest`, files replaced one by one with rollback if the
+  new version does not answer. Settings `updates.mode` (`auto` / `manual`), `updates.source`, `updates.checkHours`;
+  commands `amem update [check|apply|rollback|status]`, `amem selftest`, `amem supervise`.
+- The Windows service runs `amem supervise` (keeps `amem serve` running, installs the updates). The installer gives
+  the service account write access to the program folder and to `%ProgramData%\Memi\state`, and removes what earlier
+  online updates left (`.update`, old `app` and `modules` files) on install and uninstall.
+- Memi window: new **Modules** tab with the update state, *Check now*, *Update now*, *Back to the previous version…*
+  (the window does the check, or the install as administrator, when the service is not running), and every module
+  with its on/off switch and the settings generated from its `module.json`. Settings tab: *Updates* (automatic /
+  manual) and *Check every (hours)*. About: *Check for updates* opens the Modules tab (no more GitHub release query).
+  When the window opens in automatic mode, the service checks for updates.
+- Status icon: when an update replaces `memi-tray.exe`, it starts the new one and closes (`--relaunch`).
+- Links to the repository point to the `development` branch.
+- Publishing script `scripts/publish.mjs` (`keygen`, `dev`, `prod`), GitHub test workflow, LF line endings everywhere.
 - Memi window: new **Log** tab with the service's log files (output, errors, WinSW, rotated ones), read-only,
   last 512 KB of large files, *Follow new lines* while the tab is on screen, *Open in Notepad*, *Open folder*.
 - Status icon: *Open logs* opens the Memi window on the *Log* tab instead of the folder in Explorer.

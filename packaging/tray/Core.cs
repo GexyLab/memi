@@ -21,6 +21,7 @@ static class Paths
     public static readonly string Data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Memi");
     public static string Config { get { return Path.Combine(Data, "config.json"); } }
     public static string Logs { get { return Path.Combine(Data, "logs"); } }
+    public static string State { get { return Path.Combine(Data, "state"); } } // update.json, written by the service
     public static string Node { get { return Path.Combine(App, @"node\node.exe"); } }
     public static string Cli { get { return Path.Combine(App, @"app\bin\amem.js"); } }
     public static string Quote(string s) { return "\"" + s + "\""; }
@@ -37,6 +38,13 @@ static class Settings
     {
         var m = Regex.Match(Read(Path.Combine(Paths.App, @"app\package.json")), "\"version\"\\s*:\\s*\"([^\"]+)\"");
         return m.Success ? m.Groups[1].Value : "";
+    }
+
+    // updates.mode of the computer settings: "auto" (the default) or "manual".
+    public static string UpdatesMode()
+    {
+        var m = Regex.Match(Read(Paths.Config), @"""updates""\s*:\s*\{[^{}]*?""mode""\s*:\s*""(\w+)""");
+        return m.Success ? m.Groups[1].Value : "auto";
     }
 
     // Where to probe /health: the configured host and port (wildcard hosts answer on loopback).
@@ -178,7 +186,7 @@ static class Cli
     }
 
     // The first lines of a Node.js error, without the stack.
-    static string Clean(string text)
+    public static string Clean(string text)
     {
         var lines = new List<string>();
         foreach (string l in text.Split('\n'))
@@ -361,6 +369,26 @@ static class Actions
         {
             MessageBox.Show(L.T("err.savedNotRestarted") + "\n\n" + e.Message + "\n\n" + L.T("about.logs") + ": " + Paths.Logs,
                 "Memi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return 2;
+        }
+    }
+
+    // Runs elevated by the window (memi-tray.exe --update apply|rollback): amem update with the bundled Node.js.
+    // The amem command restarts the service and waits for the new version; on failure it says why.
+    public static int RunUpdate(string what)
+    {
+        if (what != "apply" && what != "rollback") return 1;
+        if (!IsAdmin()) { MessageBox.Show(L.T("err.needAdmin"), "Memi", MessageBoxButtons.OK, MessageBoxIcon.Error); return 1; }
+        try
+        {
+            var r = Cli.RunNode("update " + what, null, 15 * 60000);
+            if (r.ExitCode == 0) return 0;
+            MessageBox.Show(L.T("up.runFailed") + "\n\n" + Cli.Clean(r.Error != "" ? r.Error : r.Output), "Memi", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return 2;
+        }
+        catch (Exception e)
+        {
+            MessageBox.Show(L.T("up.runFailed") + "\n\n" + e.Message, "Memi", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 2;
         }
     }

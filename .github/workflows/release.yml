@@ -145,6 +145,6 @@ jobs:
           $section = ((Get-Content CHANGELOG.md -Raw) -split '(?m)^## ') | Where-Object { $_ -match "^$([regex]::Escape($v))\b" } | Select-Object -First 1
           if (-not $section) { throw "CHANGELOG.md has no section for $v" }
           $notes = ($section -split "`n", 2)[1].Trim()
-          $notes += "`n`n**Install:** download ``Memi-Setup-$v.exe``, run it and follow the wizard (administrator rights needed). Guide: [English](https://github.com/GexyLab/memi#install-on-windows) · [Italiano](https://github.com/GexyLab/memi/blob/main/README.it.md#installazione-su-windows)."
+          $notes += "`n`n**Install:** download ``Memi-Setup-$v.exe``, run it and follow the wizard (administrator rights needed). Guide: [English](https://github.com/GexyLab/memi#install-on-windows) · [Italiano](https://github.com/GexyLab/memi/blob/development/README.it.md#installazione-su-windows)."
           $notes | Set-Content -Encoding utf8 build/out/notes.md
           gh release create $env:GITHUB_REF_NAME "build/out/Memi-Setup-$v.exe" "build/out/Memi-Setup-$v.exe.sha256" --title "Memi $v" --notes-file build/out/notes.md

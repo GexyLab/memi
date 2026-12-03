@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Memi — modulo «Strumenti giusti» (skill e MCP in base alla situazione) — proposta</title>
+<style>
+  :root { --brand:#4B57D6; --green:#22A55B; --amber:#E89A1E; --line:#e3e5ea; --muted:#5d6470; --bg:#f4f5f8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.55 "Segoe UI", system-ui, sans-serif; color:#1d2129; background:var(--bg); }
+  main { max-width:1000px; margin:0 auto; padding:32px 24px 64px; }
+  h1 { font-size:26px; margin:0 0 4px; } h2 { font-size:19px; margin:38px 0 10px; } h3 { font-size:15px; margin:0 0 6px; }
+  .lead { color:var(--muted); margin:0 0 20px; max-width:800px; }
+  code { font:12.5px Consolas, monospace; background:#e9ebf0; padding:1px 5px; border-radius:4px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:14px 18px; margin:0 0 12px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .tag { display:inline-block; font-size:11px; padding:0 7px; border-radius:9px; background:#eef0fb; color:var(--brand); margin-left:6px; vertical-align:2px; }
+  pre { margin:8px 0 0; padding:10px 12px; background:#1f2330; color:#e7e9f0; border-radius:6px; font:12.5px/1.5 Consolas, monospace; white-space:pre-wrap; }
+  pre .k { color:#9fb0ff; } pre .c { color:#8b93a7; } pre .g { color:#8fdca8; }
+  .note { color:var(--muted); font-size:12.5px; margin-top:6px; }
+  .flow { display:flex; gap:8px; align-items:stretch; flex-wrap:wrap; }
+  .step { flex:1 1 150px; background:#fff; border:1px solid var(--line); border-radius:8px; padding:10px 12px; font-size:13px; }
+  .step b { display:block; color:var(--brand); margin-bottom:2px; }
+  .arrow { align-self:center; color:var(--muted); }
+  table { border-collapse:collapse; width:100%; font-size:13px; background:#fff; }
+  th, td { border:1px solid var(--line); padding:6px 9px; text-align:left; vertical-align:top; }
+  th { background:#f6f7f9; }
+  .dec { background:#fff; border:1px solid var(--line); border-radius:8px; padding:14px 18px; margin:0 0 12px; }
+  .dec h3 b { display:inline-block; min-width:26px; height:26px; line-height:26px; text-align:center; border-radius:50%; background:var(--brand); color:#fff; margin-right:8px; font-size:13px; }
+  .dec ul { margin:6px 0; padding-left:20px; }
+  .rec { border-left:3px solid var(--green); padding:4px 10px; background:#f1faf4; margin-top:8px; }
+  .rec::before { content:"Consiglio: "; font-weight:600; color:#1b7f45; }
+  .honest { border-left:3px solid var(--amber); padding:6px 12px; background:#fff8ec; margin:10px 0; }
+  .yes { color:#1b7f45; font-weight:600; } .no { color:#b3412f; font-weight:600; } .mid { color:#9a5b00; font-weight:600; }
+</style>
+</head>
+<body>
+<main>
+<h1>Modulo «Strumenti giusti»</h1>
+<p class="lead">Un modulo di Memi (<code>tool-routing</code>) che usa la memoria per dare all'assistente le skill e i
+server MCP adatti alla situazione e togliere quelli che non servono. Impara dall'uso reale, progetto per progetto e
+richiesta per richiesta, come già fa con le regole. È il secondo modulo dopo <code>request-shaping</code> e si appoggia
+al sistema dei moduli della <a href="modules-and-updates.html">proposta precedente</a>.</p>
+
+<h2>Perché: cosa succede oggi su questo PC</h2>
+<table>
+<tr><th>Strumento</th><th>Dove è stato usato (trascrizioni locali)</th><th>Costo oggi</th></tr>
+<tr><td>Plugin <b>figma</b>: 17 skill e 1 server MCP</td><td><b>mai</b>, in nessun progetto</td><td>circa 2.000 token di descrizioni in <i>ogni</i> richiesta di <i>ogni</i> sessione, più il server da collegare</td></tr>
+<tr><td>skill <code>dataviz</code></td><td>Numeriant (5), lilos (2)</td><td>giusto averla lì</td></tr>
+<tr><td>MCP <code>openback-admin</code></td><td>lilos, Accom, Numeriant</td><td>in questa sessione (Memi) non si collega nemmeno, ma è caricato</td></tr>
+<tr><td>browser e strumenti dell'app desktop</td><td>Kyle, FPM</td><td>integrati: il modulo non li tocca</td></tr>
+</table>
+<p class="note">Il problema c'è nelle due direzioni: strumenti caricati dove non servono mai, e strumenti utili che
+l'assistente non sceglie perché non sa che con te, in quel progetto, sono quelli giusti.</p>
+
+<h2>Cosa permette Claude Code (verificato nella documentazione, 29/11/2026)</h2>
+<table>
+<tr><th>Azione</th><th>A sessione in corso?</th><th>Come</th></tr>
+<tr><td>Aggiungere una skill</td><td class="yes">sì</td><td>un <code>SKILL.md</code> che compare in <code>.claude/skills/</code> del progetto o in <code>~/.claude/skills/</code> viene letto subito (<code>/reload-skills</code> se non appare)</td></tr>
+<tr><td>Togliere dal contesto una skill nostra</td><td class="yes">sì</td><td>la si toglie dalla cartella, oppure frontmatter <code>disable-model-invocation: true</code></td></tr>
+<tr><td>Togliere le skill di un plugin (figma)</td><td class="mid">dalla sessione dopo</td><td>plugin spento per il progetto: si spengono le sue skill e il suo MCP (da provare, decisione 4)</td></tr>
+<tr><td>Spegnere un server MCP in un progetto</td><td class="mid">dalla sessione dopo</td><td><code>disabledMcpServers</code> per progetto in <code>~/.claude.json</code> (è ciò che fa <code>/mcp</code>), anche per plugin e connettori claude.ai</td></tr>
+<tr><td>Aggiungere strumenti MCP a sessione in corso</td><td class="mid">solo tramite un server che cambia la sua lista</td><td>Claude Code accetta <code>tools/list_changed</code>: possibile solo se Memi fa da passaggio verso gli altri server (decisione 7)</td></tr>
+<tr><td>Un hook che attiva o disattiva strumenti</td><td class="no">no</td><td>gli hook aggiungono solo testo; <code>reloadSkills</code> rilegge le cartelle</td></tr>
+</table>
+
+<h2>L'idea in un colpo d'occhio</h2>
+<div class="flow">
+  <div class="step"><b>1 · Catalogo</b>Memi sa cosa è installato: skill (utente, progetto, plugin), server MCP, la sua libreria di skill di riserva.</div>
+  <div class="arrow">→</div>
+  <div class="step"><b>2 · Esperienza</b>Ogni uso di una skill o di uno strumento MCP viene registrato con il progetto e la richiesta che l'ha preceduto.</div>
+  <div class="arrow">→</div>
+  <div class="step"><b>3 · A ogni messaggio</b>Se la richiesta somiglia a quelle in cui uno strumento è servito, l'assistente riceve una riga e, se manca, la skill compare.</div>
+  <div class="arrow">→</div>
+  <div class="step"><b>4 · Profilo del progetto</b>Ciò che in un progetto non serve mai viene proposto per lo spegnimento. Tu confermi, e vale dalla sessione dopo.</div>
+</div>
+
+<h2>Le quattro parti</h2>
+
+<div class="card">
+<h3>A · Catalogo <span class="tag">cosa c'è</span></h3>
+Memi legge, senza modificarli, <code>~/.claude/skills</code>, <code>.claude/skills</code> del progetto, i plugin installati
+(<code>installed_plugins.json</code>, le loro skill e il loro <code>.mcp.json</code>), i server MCP di
+<code>~/.claude.json</code> e di <code>.mcp.json</code>. I connettori claude.ai li conosce dai nomi degli strumenti
+usati (<code>mcp__claude_ai_…</code>). In più c'è una <b>libreria di riserva</b>, <code>~/.memi/skills/</code>: skill
+tenute pronte ma non caricate in nessuna sessione, finché una situazione non le richiede.
+<pre><span class="c"># amem tools</span>
+<span class="k">project</span> github.com/gexylab/memi
+skill  memi            user     used 4×  last 2026-11-29
+skill  figma-*  (17)   plugin   never    → proposed off here
+mcp    figma           plugin   never    → proposed off here
+mcp    openback-admin  user     never here (used in lilos, accom, numeriant)
+spare  release-notes   library  waits for: "changelog", "release notes"</pre>
+</div>
+
+<div class="card">
+<h3>B · Esperienza <span class="tag">impara dall'uso</span></h3>
+L'hook che Memi ha già prima di ogni strumento si estende a <code>Skill</code> e a <code>mcp__.*</code>. A ogni uso
+registra: strumento, progetto e richiesta dell'utente che l'ha preceduto (già nel diario). Ne nascono due tipi di
+conoscenza:
+<ul>
+<li><b>Abitudini</b> (automatiche): «in Numeriant, con richieste su grafici, si usa <code>dataviz</code>». Ogni uso è
+un evento <code>tool</code> nel <b>diario di Memi</b>, accanto alle richieste che il diario già conserva. Il modulo non ha
+un archivio suo: calcola le abitudini leggendo il diario, e come il diario le dimentica dopo 60 giorni.
+Quando un uso si ripete, <code>amem digest</code> lo propone come regola, come fa con correzioni e approvazioni.</li>
+<li><b>Regole</b> (quando lo dici tu): «per i grafici usa sempre dataviz», «in lilos non usare figma». Sono normali
+regole di Memi con un collegamento allo strumento:
+<code>amem learn "charts → skill dataviz" --basis user-stated --use skill:dataviz --kw grafico,chart</code>.
+Valgono più delle abitudini e funzionano anche con le altre IA.</li>
+</ul>
+</div>
+
+<div class="grid2">
+<div class="card">
+<h3>C · A ogni messaggio <span class="tag">sessione in corso</span></h3>
+La riga si aggiunge a quelle che Memi manda già, con lo stesso limite di spazio:
+<pre><span class="k">Memi — tools for this request:</span>
+- skill dataviz: used 5× in this project for charts
+  (rule [a31f0] confirmed by the user)
+- mcp openback-admin: used for "deploy" requests;
+  not connected now → tell the user</pre>
+Se lo strumento giusto è una skill della libreria di riserva, Memi la copia in <code>.claude/skills/</code> del
+progetto prima di rispondere. Claude Code la vede subito. La cartella viene esclusa da git in locale
+(<code>.git/info/exclude</code>), quindi il repo resta pulito.
+</div>
+<div class="card">
+<h3>D · Profilo del progetto <span class="tag">sessione dopo</span></h3>
+Dopo un certo numero di sessioni (predefinito 10) in cui uno strumento non è mai servito in quel progetto, Memi lo
+segnala una volta all'inizio della sessione:
+<pre><span class="k">Memi —</span> plugin figma (17 skills, 1 MCP, ~2k tokens/turn) unused in
+this project for 12 sessions. Ask the user whether to turn it off
+here: amem tools off figma</pre>
+<code>amem tools off|on &lt;nome&gt;</code> scrive l'impostazione del progetto, tiene una copia di quella
+precedente e dice che l'effetto c'è dalla sessione successiva. Se più avanti una richiesta ha bisogno di uno strumento
+spento, la riga del punto C lo dice: «figma è spento qui: <code>amem tools on figma</code> e riapri la sessione».
+</div>
+</div>
+
+<p class="honest"><b>Cosa non fa.</b> Non può aggiungere né togliere server MCP a sessione già aperta (salvo la
+decisione 7), e non può spegnere le skill dei plugin a metà sessione. Il suggerimento è un'indicazione per
+l'assistente, non un obbligo. Le abitudini nascono solo dall'uso in Claude Code, perché solo i suoi hook vedono ogni
+strumento. Le regole dette a voce, invece, valgono per tutte le IA.</p>
+
+<h2>Impostazioni (personali, <code>modules.tool-routing.*</code>)</h2>
+<table>
+<tr><th>Impostazione</th><th>Predefinito</th><th>Significato</th></tr>
+<tr><td><code>suggest</code></td><td><code>true</code></td><td>Riga «tools for this request» a ogni messaggio</td></tr>
+<tr><td><code>spares</code></td><td><code>true</code></td><td>Inserire da sola le skill della libreria di riserva quando servono</td></tr>
+<tr><td><code>pruneAfterSessions</code></td><td><code>10</code></td><td>Sessioni senza uso in un progetto prima di proporre lo spegnimento; <code>0</code> = mai</td></tr>
+<tr><td><code>minUses</code></td><td><code>2</code></td><td>Usi in richieste simili prima che un'abitudine diventi un suggerimento</td></tr>
+<tr><td><code>never</code></td><td><code>["Claude_Browser", "ccd_*", "computer-use"]</code></td><td>Strumenti che il modulo non propone mai di spegnere</td></tr>
+</table>
+
+<h2>Decisioni</h2>
+<p class="honest"><b>29/11/2026: accettati tutti i consigli.</b> Piano di lavoro: <a href="tool-routing.md">tool-routing.md</a>.</p>
+
+<div class="dec"><h3><b>1</b>Da dove impara</h3>
+<ul><li><b>A</b>: dall'uso reale (abitudini automatiche) e dalle regole che detti tu, con le regole che valgono di più.</li>
+<li><b>B</b>: solo dalle regole dette da te.</li>
+<li><b>C</b>: anche dalle trascrizioni passate, così parte già con la storia di questi mesi.</li></ul>
+<div class="rec">A, più una lettura unica delle trascrizioni passate all'installazione del modulo (solo nomi di strumenti, progetti e date; nessun testo delle conversazioni). Senza storia passerebbero settimane prima del primo suggerimento.</div></div>
+
+<div class="dec"><h3><b>2</b>Dove stanno le abitudini</h3>
+<ul><li><b>A</b>: tabella del modulo (<code>m_tool_routing_usage</code>), separata dalla memoria di Memi.</li>
+<li><b>B</b>: regole normali di Memi, create da sole a ogni uso ripetuto.</li>
+<li><b>C</b>: nel diario di Memi. Il modulo legge il diario per i suggerimenti, e <code>amem digest</code> propone come regola gli usi che si ripetono; diventano regole solo con il tuo sì.</li></ul>
+<div class="rec">C. Il modulo impara con il meccanismo di base di Memi e non ha un archivio suo. Le regole restano lezioni approvate da te (con fiducia, conferme e validità per le altre IA), e non si riempiono di contatori automatici.</div></div>
+
+<div class="dec"><h3><b>3</b>Inserire le skill a sessione in corso</h3>
+<ul><li><b>A</b>: sì, solo le skill della libreria di riserva <code>~/.memi/skills/</code>, copiate in <code>.claude/skills/</code> del progetto ed escluse da git in locale; tolte quando il profilo del progetto le considera inutili.</li>
+<li><b>B</b>: no, solo suggerimenti; le skill le installi tu.</li></ul>
+<div class="rec">A. È l'unico modo documentato per far comparire uno strumento a metà sessione, ed è innocuo: un file nella cartella del progetto, fuori da git. Le skill della libreria sono scritte da te o da un'IA con il tuo via, mai scaricate da Memi.</div></div>
+
+<div class="dec"><h3><b>4</b>Spegnere ciò che non serve</h3>
+<ul><li><b>A</b>: Memi propone e tu confermi, una volta per strumento e progetto; <code>amem tools off</code> scrive l'impostazione e ne tiene una copia.</li>
+<li><b>B</b>: Memi spegne da solo dopo N sessioni senza uso.</li>
+<li><b>C</b>: solo segnalazione, la modifica la fai tu da <code>/mcp</code> e <code>/plugin</code>.</li></ul>
+<div class="rec">A. Spegnere uno strumento cambia cosa può fare l'assistente: è una scelta tua. Per i plugin, prima di costruire, provo che <code>enabledPlugins: false</code> in <code>.claude/settings.local.json</code> del progetto tolga davvero skill e MCP. La documentazione non lo conferma.</div></div>
+
+<div class="dec"><h3><b>5</b>Scrivere in <code>~/.claude.json</code></h3>
+<ul><li><b>A</b>: per spegnere un server MCP in un progetto, Memi modifica solo <code>projects[…].disabledMcpServers</code>, con scrittura atomica e solo se il file non è cambiato mentre lo leggeva.</li>
+<li><b>B</b>: Memi non tocca mai quel file: per i server MCP ti dice di usare <code>/mcp</code>.</li></ul>
+<div class="rec">A per i plugin (che passano dalle impostazioni del progetto) e B per i server MCP singoli. Claude Code riscrive spesso <code>~/.claude.json</code> mentre gira, e una scrittura concorrente può far perdere modifiche. Il plugin figma, che oggi è il caso che costa di più, si spegne con le impostazioni.</div></div>
+
+<div class="dec"><h3><b>6</b>Le altre IA</h3>
+<ul><li><b>A</b>: strumento MCP <code>memory_tools</code> (cosa usare per questa richiesta), e le skill della libreria lette come testo con <code>memory_skill &lt;nome&gt;</code>, così ChatGPT, DeepSeek e i modelli locali hanno le stesse istruzioni.</li>
+<li><b>B</b>: per ora solo Claude Code.</li></ul>
+<div class="rec">A, ma solo <code>memory_tools</code> nella prima versione; <code>memory_skill</code> nella seconda, quando la libreria ha qualche skill vera da condividere.</div></div>
+
+<div class="dec"><h3><b>7</b>Memi come passaggio verso gli altri server MCP</h3>
+<ul><li><b>A</b>: più avanti, un modulo a parte: Memi si collega lui ai server MCP e mostra all'assistente solo gli strumenti utili ora, cambiando la lista a sessione in corso.</li>
+<li><b>B</b>: in questo modulo.</li>
+<li><b>C</b>: mai.</li></ul>
+<div class="rec">A. È l'unico modo di aggiungere strumenti MCP a metà sessione, ma vuol dire che Memi tiene le credenziali di altri servizi e fa da tramite per ogni loro chiamata. Serve un suo progetto di sicurezza. Questo modulo dà già quasi tutto il beneficio senza quel rischio.</div></div>
+
+<div class="dec"><h3><b>8</b>Ordine del lavoro</h3>
+<div class="rec">Dopo la fase 1 della proposta sui moduli (sistema dei moduli, Memi 0.5.0). Tre fasi, ognuna nella sua
+sessione con il suo brief: (1) catalogo, registrazione dell'uso, lettura delle trascrizioni passate, <code>amem tools</code> → <b>0.1.0</b>;
+(2) suggerimenti a ogni messaggio, libreria di riserva, <code>--use</code> nelle regole, <code>memory_tools</code> → <b>0.2.0</b>;
+(3) profilo del progetto con <code>amem tools off|on</code>, prima la prova sui plugin → <b>0.3.0</b>.
+Test per ciascuna; README in inglese e italiano per il modulo.</div></div>
+
+<div class="dec"><h3><b>9</b>Nome</h3>
+<ul><li><b>A</b>: id <code>tool-routing</code>, nome mostrato «Strumenti giusti» / «Right tools».</li>
+<li><b>B</b>: id <code>toolkit</code>, «Cassetta degli attrezzi».</li></ul>
+<div class="rec">A. L'id dice cosa fa: indirizzare la richiesta verso lo strumento.</div></div>
+
+</main>
+</body>
+</html>

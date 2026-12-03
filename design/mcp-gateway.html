@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Memi — modulo «Smistamento MCP» (proxy MCP e script) — proposta</title>
+<style>
+  :root { --brand:#4B57D6; --green:#22A55B; --amber:#E89A1E; --line:#e3e5ea; --muted:#5d6470; --bg:#f4f5f8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.55 "Segoe UI", system-ui, sans-serif; color:#1d2129; background:var(--bg); }
+  main { max-width:1000px; margin:0 auto; padding:32px 24px 64px; }
+  h1 { font-size:26px; margin:0 0 4px; } h2 { font-size:19px; margin:38px 0 10px; } h3 { font-size:15px; margin:0 0 6px; }
+  .lead { color:var(--muted); margin:0 0 20px; max-width:800px; }
+  code { font:12.5px Consolas, monospace; background:#e9ebf0; padding:1px 5px; border-radius:4px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:14px 18px; margin:0 0 12px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .tag { display:inline-block; font-size:11px; padding:0 7px; border-radius:9px; background:#eef0fb; color:var(--brand); margin-left:6px; vertical-align:2px; }
+  pre { margin:8px 0 0; padding:10px 12px; background:#1f2330; color:#e7e9f0; border-radius:6px; font:12.5px/1.5 Consolas, monospace; white-space:pre-wrap; }
+  pre .k { color:#9fb0ff; } pre .c { color:#8b93a7; } pre .g { color:#8fdca8; }
+  .note { color:var(--muted); font-size:12.5px; margin-top:6px; }
+  table { border-collapse:collapse; width:100%; font-size:13px; background:#fff; }
+  th, td { border:1px solid var(--line); padding:6px 9px; text-align:left; vertical-align:top; }
+  th { background:#f6f7f9; }
+  .dec { background:#fff; border:1px solid var(--line); border-radius:8px; padding:14px 18px; margin:0 0 12px; }
+  .dec h3 b { display:inline-block; min-width:26px; height:26px; line-height:26px; text-align:center; border-radius:50%; background:var(--brand); color:#fff; margin-right:8px; font-size:13px; }
+  .dec ul { margin:6px 0; padding-left:20px; }
+  .rec { border-left:3px solid var(--green); padding:4px 10px; background:#f1faf4; margin-top:8px; }
+  .rec::before { content:"Consiglio: "; font-weight:600; color:#1b7f45; }
+  .honest { border-left:3px solid var(--amber); padding:6px 12px; background:#fff8ec; margin:10px 0; }
+  svg text { font-family:"Segoe UI", system-ui, sans-serif; }
+</style>
+</head>
+<body>
+<main>
+<h1>Modulo «Smistamento MCP»</h1>
+<p class="lead">Memi diventa l'unico server MCP a cui si collegano le IA. Dietro di lui ci sono i server MCP veri: Memi
+li avvia quando servono, smista le chiamate verso quello giusto, impara dall'uso con la sua memoria e può eseguire
+piccoli script che chiamano più strumenti in un colpo solo. Vale per Claude Code e per tutte le IA già collegate alla
+memoria. Modulo <code>mcp-gateway</code>; sostituisce la decisione 7 di <a href="tool-routing.html">Strumenti giusti</a>.</p>
+
+<h2>Com'è fatto</h2>
+<svg viewBox="0 0 960 300" width="100%" role="img" aria-label="Le IA si collegano a Memi, che smista verso i server MCP">
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8b93a7"/></marker></defs>
+  <g font-size="13">
+    <rect x="10" y="20" width="230" height="260" rx="8" fill="#fff" stroke="#e3e5ea"/>
+    <text x="24" y="44" font-weight="600" fill="#1d2129">Le IA</text>
+    <text x="24" y="72" fill="#1d2129">Claude Code (VS Code, terminale)</text>
+    <text x="24" y="96" fill="#1d2129">Codex CLI · Gemini CLI</text>
+    <text x="24" y="120" fill="#1d2129">LM Studio · Cline · Cherry Studio</text>
+    <text x="24" y="144" fill="#1d2129">Open WebUI · agenti lilOS</text>
+    <text x="24" y="176" fill="#5d6470">oggi: ogni client ha la sua</text>
+    <text x="24" y="194" fill="#5d6470">lista di server MCP da tenere</text>
+    <text x="24" y="212" fill="#5d6470">allineata a mano</text>
+
+    <rect x="330" y="20" width="300" height="260" rx="8" fill="#eef0fb" stroke="#4B57D6"/>
+    <text x="346" y="44" font-weight="600" fill="#4B57D6">Memi (server MCP «memi»)</text>
+    <text x="346" y="72" fill="#1d2129">memoria: recall, learn, feedback…</text>
+    <text x="346" y="98" fill="#1d2129">catalogo: un elenco di server per tutti</text>
+    <text x="346" y="124" fill="#1d2129">smistamento: nomi server__strumento</text>
+    <text x="346" y="150" fill="#1d2129">ricerca: strumenti giusti per la richiesta</text>
+    <text x="346" y="176" fill="#1d2129">script: più chiamate, un solo risultato</text>
+    <text x="346" y="202" fill="#1d2129">regole: consenti · chiedi · nega</text>
+    <text x="346" y="228" fill="#1d2129">diario: ogni chiamata, per imparare</text>
+    <text x="346" y="260" fill="#5d6470">avvia i server solo quando servono</text>
+
+    <rect x="720" y="20" width="230" height="170" rx="8" fill="#fff" stroke="#e3e5ea"/>
+    <text x="734" y="44" font-weight="600" fill="#1d2129">Server MCP dietro Memi</text>
+    <text x="734" y="72" fill="#1d2129">openback-admin (HTTP)</text>
+    <text x="734" y="96" fill="#1d2129">github, filesystem, db… (stdio)</text>
+    <text x="734" y="120" fill="#1d2129">qualsiasi server con token</text>
+    <text x="734" y="144" fill="#1d2129">o senza autenticazione</text>
+
+    <rect x="720" y="206" width="230" height="74" rx="8" fill="#fff8ec" stroke="#E89A1E"/>
+    <text x="734" y="228" font-weight="600" fill="#1d2129">Restano diretti</text>
+    <text x="734" y="250" fill="#1d2129">Figma (accetta solo i suoi client)</text>
+    <text x="734" y="270" fill="#1d2129">connettori claude.ai · browser</text>
+  </g>
+  <line x1="240" y1="150" x2="326" y2="150" stroke="#8b93a7" stroke-width="2" marker-end="url(#a)"/>
+  <line x1="630" y1="105" x2="716" y2="105" stroke="#8b93a7" stroke-width="2" marker-end="url(#a)"/>
+</svg>
+
+<h2>Cosa cambia, per chi</h2>
+<table>
+<tr><th></th><th>Claude Code</th><th>Altre IA</th></tr>
+<tr><td>Aggiungere un server a sessione in corso</td><td>sì: Memi avvisa che la lista è cambiata e Claude Code la rilegge</td><td>sì nei client che seguono gli avvisi; negli altri con gli strumenti fissi (sotto)</td></tr>
+<tr><td>Contesto</td><td>già leggero (Claude Code carica gli strumenti MCP solo quando servono): il guadagno vero sono gli script</td><td>grande: un modello locale da 8-32k token vede 4 strumenti fissi invece di 100 schemi</td></tr>
+<tr><td>Configurazione</td><td colspan="2">una volta sola in Memi, per tutte le IA; <code>amem mcp import</code> la prende dalle configurazioni esistenti</td></tr>
+<tr><td>Script</td><td>anche dove la «Code Mode» sperimentale di Claude Code non c'è (VS Code, app desktop, <code>-p</code>)</td><td>sì, per tutte</td></tr>
+<tr><td>Apprendimento</td><td colspan="2">ogni chiamata passa da Memi: le abitudini di <i>Strumenti giusti</i> nascono dall'uso di tutte le IA, non solo dagli hook di Claude Code</td></tr>
+</table>
+
+<h2>Le parti</h2>
+
+<div class="grid2">
+<div class="card">
+<h3>A · Catalogo <span class="tag">una configurazione</span></h3>
+I server stanno in <code>&lt;dataDir&gt;/mcp.json</code>, nello stesso formato <code>mcpServers</code> di Claude Code,
+così si copiano senza conversioni. Li scrivi tu o un comando: Memi non accetta mai un server o un comando
+arrivato da un'IA.
+<pre><span class="c"># una volta, da ciò che c'è già</span>
+amem mcp import            <span class="c">← ~/.claude.json, .mcp.json, Codex, LM Studio</span>
+amem mcp add github -- npx -y @modelcontextprotocol/server-github
+amem mcp list
+<span class="k">openback-admin</span>  http   12 tools  approved  last used lilos 2026-11-27
+<span class="k">github</span>          stdio  26 tools  approved  not started (starts on first call)</pre>
+L'import non modifica i client: alla fine ti dice quali voci togliere da ciascuno, se vuoi che passino solo da Memi.
+</div>
+<div class="card">
+<h3>B · Smistamento <span class="tag">avvio al bisogno</span></h3>
+Ogni strumento compare come <code>server__strumento</code> (es. <code>github__create_issue</code>). La lista degli
+strumenti di ogni server è salvata nel database. Così Memi può mostrarla senza avviare il server, e un server stdio parte
+solo alla prima chiamata e si ferma dopo 10 minuti senza uso. Se un server cambia la descrizione di uno strumento,
+quello strumento sparisce finché non lo approvi (<code>amem mcp approve</code>). È la difesa contro un server che cambia
+le istruzioni dopo che l'hai approvato.
+</div>
+</div>
+
+<div class="grid2">
+<div class="card">
+<h3>C · Due modi di mostrare gli strumenti</h3>
+<b>Strumenti veri</b>: tutti gli strumenti, con il loro nome. I permessi di Claude Code per singolo strumento
+continuano a funzionare. Quando cambia il catalogo Memi lo segnala e il client rilegge la lista.<br>
+<b>Strumenti fissi</b>, per i client con poco contesto o che non rileggono la lista:
+<pre>tools_search  "apri una issue per il bug del login"
+  → github__create_issue (used 9× for "issue"), github__search_issues
+tools_call    github__create_issue {…}
+tools_run     script (parte E)</pre>
+La ricerca ordina i risultati con la memoria: regole, abitudini, progetto.
+</div>
+<div class="card">
+<h3>D · Regole di accesso</h3>
+Per ogni server, e se serve per ogni strumento: <b>consenti</b>, <b>chiedi</b>, <b>nega</b>, e per ogni agente di Memi
+quali server può usare (un modello locale può avere solo la lettura).
+<i>Chiedi</i> in Claude Code passa dall'hook di Memi, che fa comparire la normale richiesta di permesso anche per le
+chiamate fatte con <code>tools_call</code> e dentro gli script. Negli altri client usa la richiesta di conferma MCP, se il
+client la supporta; altrimenti la chiamata viene rifiutata.
+</div>
+</div>
+
+<div class="card">
+<h3>E · Script <span class="tag">più chiamate, un solo risultato</span></h3>
+L'IA scrive un breve JavaScript che usa gli strumenti come funzioni. Memi lo esegue e restituisce solo il risultato. I dati
+intermedi (un foglio da 10.000 righe, una trascrizione lunga) non entrano mai nel contesto. È l'approccio che Anthropic
+descrive in «Code execution with MCP» (circa 150.000 token scesi a circa 2.000 nel loro esempio) e che Cloudflare
+chiama «Code Mode».
+<pre><span class="k">tools_run</span>
+const open = await tools.github.search_issues({ q: "repo:gexylab/lilos is:open label:bug" });
+const old  = open.items.filter(i => Date.parse(i.updated_at) &lt; Date.now() - 30*864e5);
+for (const i of old) await tools.github.add_labels({ issue: i.number, labels: ["stale"] });
+return old.map(i => `#${i.number} ${i.title}`);</pre>
+<b>Come è isolato</b>: ogni script gira in un processo Node separato, con il modello dei permessi di Node: nessun
+file, nessuna rete, nessun processo figlio. Ha un limite di tempo (60 s), di memoria e di dimensione del risultato. Lo
+script vede soltanto le funzioni <code>tools.*</code>, che passano da Memi con le stesse regole della parte D. Le
+credenziali restano in Memi.
+</div>
+
+<p class="honest"><b>Cosa non fa, o fa solo in parte.</b>
+<b>1.</b> Figma non si può mettere dietro Memi: accetta solo i client che ha approvato lui. Lo stesso vale per i
+connettori claude.ai, che vivono su claude.ai. Restano diretti, e li gestisce <i>Strumenti giusti</i>.
+<b>2.</b> La specifica MCP chiede che gli strumenti offerti non cambino da una richiesta all'altra. Memi quindi aggiorna
+la lista solo quando cambia il catalogo, non a ogni messaggio. «In base alla situazione» lo fanno la ricerca e le righe
+di Memi.
+<b>3.</b> L'isolamento degli script protegge da errori e da script manipolati con testo malevolo nascosto nei contenuti,
+non da chi sfrutta una falla di Node stesso, perché gira con il tuo utente.
+<b>4.</b> In Claude Code da terminale, con la Code Mode sperimentale accesa, gli script di Memi in parte la duplicano.</p>
+
+<h2>Decisioni</h2>
+<p class="honest"><b>29/11/2026: accettati tutti i consigli.</b> Piano di lavoro: <a href="mcp-gateway.md">mcp-gateway.md</a>.</p>
+
+<div class="dec"><h3><b>1</b>Quali server passano da Memi</h3>
+<ul><li><b>A</b>: quelli che scegli tu, con <code>amem mcp add</code> o <code>amem mcp import</code>; gli altri restano diretti.</li>
+<li><b>B</b>: tutti quelli che è possibile mettere dietro Memi, importati da soli.</li></ul>
+<div class="rec">A. Un server dietro Memi gira con le regole di Memi: deve essere una tua scelta, un server alla volta. L'import li propone tutti, e tu spunti quali.</div></div>
+
+<div class="dec"><h3><b>2</b>Come vede gli strumenti ogni IA</h3>
+<ul><li><b>A</b>: per agente. Claude Code vede gli strumenti veri più <code>tools_run</code>; le altre IA vedono gli strumenti fissi; tutto modificabile per agente.</li>
+<li><b>B</b>: solo strumenti veri per tutti.</li>
+<li><b>C</b>: solo strumenti fissi per tutti.</li></ul>
+<div class="rec">A. In Claude Code i nomi veri mantengono i permessi per strumento, e Claude Code già alleggerisce il contesto da sé. Ai modelli con poco contesto servono gli strumenti fissi.</div></div>
+
+<div class="dec"><h3><b>3</b>Dove girano i server dietro Memi</h3>
+<ul><li><b>A</b>: nel processo MCP che ogni client avvia (quello stdio di oggi), con il tuo utente. Il servizio di Windows, che gira con un altro account, smista solo verso server HTTP per i client HTTP (Open WebUI, lilOS).</li>
+<li><b>B</b>: tutti nel servizio di Windows.</li></ul>
+<div class="rec">A. I server stdio devono vedere i tuoi file e le tue variabili d'ambiente. Avviarli con l'account del servizio non funzionerebbe, e la specifica segnala proprio questo caso (un proxy che avvia comandi) come il più pericoloso.</div></div>
+
+<div class="dec"><h3><b>4</b>Credenziali dei server</h3>
+<ul><li><b>A</b>: nella prima versione solo riferimenti a variabili d'ambiente (<code>"GITHUB_TOKEN": "${env:GITHUB_TOKEN}"</code>), nessun segreto nei file di Memi; più avanti un archivio cifrato di Windows (DPAPI, per utente) e l'accesso OAuth.</li>
+<li><b>B</b>: archivio cifrato e OAuth subito.</li></ul>
+<div class="rec">A. È il modo in cui funzionano già i client, e l'import lo conserva così com'è. OAuth richiede che Memi faccia da client registrato presso ogni servizio: è un lavoro a sé, e per Figma non basterebbe comunque.</div></div>
+
+<div class="dec"><h3><b>5</b>Regole di accesso predefinite</h3>
+<ul><li><b>A</b>: un server nuovo parte con <i>chiedi</i> per tutto; con <code>amem mcp allow</code> o dalla finestra passi a <i>consenti</i> gli strumenti che vuoi. Agli agenti con permesso di sola lettura si applica sempre <i>nega</i> agli strumenti che scrivono.</li>
+<li><b>B</b>: <i>consenti</i> tutto, come fanno i client oggi dopo l'approvazione del server.</li></ul>
+<div class="rec">A. Le indicazioni che un server dà sui suoi strumenti («solo lettura», «distruttivo») non sono affidabili per la specifica: decidi tu, una volta per strumento.</div></div>
+
+<div class="dec"><h3><b>6</b>Script</h3>
+<ul><li><b>A</b>: sì, <code>tools_run</code> in un processo Node separato con i permessi di Node, 60 s, risultato massimo 20.000 caratteri; ogni chiamata dentro lo script passa dalle regole di accesso.</li>
+<li><b>B</b>: no, solo smistamento.</li>
+<li><b>C</b>: sì, ma con un motore isolato più forte (QuickJS in WebAssembly), che è una dipendenza nuova.</li></ul>
+<div class="rec">A, con C come miglioramento futuro se gli script diventano molto usati. Senza dipendenze nuove, A è l'isolamento più solido disponibile. La protezione vera resta il fatto che lo script non tiene credenziali e può solo chiamare gli strumenti, con le tue regole.</div></div>
+
+<div class="dec"><h3><b>7</b>Script salvati («ricette»)</h3>
+<ul><li><b>A</b>: più avanti, uno script che ha funzionato si può salvare con un nome. Diventa uno strumento <code>recipe__&lt;nome&gt;</code> per tutte le IA, e la memoria lo propone nelle situazioni simili.</li>
+<li><b>B</b>: mai.</li></ul>
+<div class="rec">A, in una versione successiva. È ciò che Anthropic consiglia (il codice che funziona diventa una skill), e con Memi vale per tutte le IA.</div></div>
+
+<div class="dec"><h3><b>8</b>Client senza MCP (DeepSeek o Ollama via API)</h3>
+<ul><li><b>A</b>: più avanti, il proxy delle API di Memi aggiunge gli strumenti alla richiesta, esegue lui le chiamate e restituisce al client solo la risposta finale.</li>
+<li><b>B</b>: non previsto: chi non ha MCP usa solo la memoria.</li></ul>
+<div class="rec">A, ma dopo gli script: va gestito lo streaming delle risposte, e il valore arriva solo dopo che lo smistamento è solido.</div></div>
+
+<div class="dec"><h3><b>9</b>Rapporto con «Strumenti giusti»</h3>
+<ul><li><b>A</b>: due moduli. <code>mcp-gateway</code> smista ed esegue; <code>tool-routing</code> impara, suggerisce e spegne quello che resta diretto (Figma, connettori). Entrambi scrivono nel diario di Memi e lo leggono.</li>
+<li><b>B</b>: un solo modulo.</li></ul>
+<div class="rec">A. Si attivano separatamente (chi non vuole un proxy tiene i suggerimenti) e il diario li tiene insieme senza che uno dipenda dall'altro.</div></div>
+
+<div class="dec"><h3><b>10</b>Ordine del lavoro</h3>
+<div class="rec">Dopo la fase 1 dei moduli (Memi 0.5.0) e il modulo <code>request-shaping</code> già concordato, prima di <code>tool-routing</code>, che così nasce imparando da tutte le IA. Quattro fasi, ognuna nella sua sessione con il suo brief:
+(0) il server MCP di Memi parla anche la versione 2026-07-28 della specifica (senza handshake, con gli avvisi sulla lista), restando compatibile con la 2025-11-25, nel nucleo di Memi;
+(1) catalogo, import, smistamento con strumenti veri, avvio al bisogno, approvazione delle descrizioni, regole di accesso → <b>0.1.0</b>;
+(2) strumenti fissi e ricerca con la memoria, scelta per agente, server HTTP per i client HTTP, eventi nel diario → <b>0.2.0</b>;
+(3) <code>tools_run</code> → <b>0.3.0</b>.
+Ricette, credenziali cifrate, OAuth e client senza MCP vengono dopo, ognuno con una sua proposta.</div></div>
+
+<div class="dec"><h3><b>11</b>Nome</h3>
+<ul><li><b>A</b>: id <code>mcp-gateway</code>, nome mostrato «Smistamento MCP» / «MCP gateway».</li>
+<li><b>B</b>: id <code>mcp-hub</code>, «Centrale MCP».</li></ul>
+<div class="rec">A. «Gateway» è il termine che usano tutti per questo tipo di strumento.</div></div>
+
+<h2>Fonti</h2>
+<p class="note">Specifica MCP 2026-07-28 (versioni, abbonamenti alla lista, autorizzazione, sicurezza): modelcontextprotocol.io/specification ·
+Anthropic, «Code execution with MCP»: anthropic.com/engineering/code-execution-with-mcp · Cloudflare, «Code Mode»:
+blog.cloudflare.com/code-mode · Documentazione MCP di Claude Code: code.claude.com/docs/en/mcp · Permessi di Node:
+nodejs.org/api/permissions.html · Gateway esistenti esaminati: Docker MCP Gateway, MetaMCP (archiviato), 1MCP, IBM
+ContextForge, Microsoft mcp-gateway, MCP Router (archiviato). I problemi di sicurezza ricorrenti nei gateway (comandi
+presi da configurazioni ricevute, indirizzi interni raggiungibili, API di gestione senza controlli, sessioni rubabili)
+sono il motivo delle decisioni 1, 3 e 5. La parte di specifica sugli strumenti che non devono cambiare per connessione
+l'ho letta nella bozza: va verificata sul testo 2026-07-28 prima della fase 0.</p>
+
+</main>
+</body>
+</html>

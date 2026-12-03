@@ -369,6 +369,13 @@ The server is `C:/Program Files/Memi/app/src/adapters/mcp-stdio.js`, started by 
 `memory_recall`, `memory_learn`, `memory_feedback`, `memory_record`, `memory_digest` and
 `memory_digest_done`. It also sends instructions telling the model when to use them.
 
+Both protocol generations are served by the same server. Clients on MCP **2026-07-28** (Claude Code among them)
+send their version, identity and capabilities with every request and start with `server/discover`. Older clients
+start with `initialize` (2025-11-25 back to 2024-11-05). When the tool list changes, because a module was turned on
+or off, listening clients get `notifications/tools/list_changed` and reload the list without a restart: new clients
+after `subscriptions/listen`, older ones after `initialize`. The list is the same for every connection; `tools/list`
+tells clients to cache it for one minute.
+
 **Claude Desktop**: `%APPDATA%\Claude\claude_desktop_config.json`.
 **Gemini CLI**: `%USERPROFILE%\.gemini\settings.json`.
 **LM Studio**: `%USERPROFILE%\.lmstudio\mcp.json`. Cline, Cherry Studio and most MCP apps use the same shape:
@@ -406,6 +413,11 @@ URL `http://127.0.0.1:4777/mcp`, header `Authorization: Bearer <token>` (from `a
 Settings → External Tools → add a server of type MCP (Streamable HTTP) with that URL and the token. If Open WebUI
 runs in Docker, `127.0.0.1` is the container itself. Use `host.docker.internal` instead: add it to
 `server.allowedHosts`, and depending on your Docker setup also listen on a reachable address (`allowRemote`).
+
+Clients on MCP 2026-07-28 send one request per POST, with the headers `MCP-Protocol-Version`, `Mcp-Method` and, for
+`tools/call`, `Mcp-Name` matching the body; a mismatch gets `400`, an unknown method `404`. `subscriptions/listen`
+answers with an event stream (SSE) that stays open and carries the tool list changes. Older clients work as before
+(JSON answers, batches allowed).
 
 ### Proxy (Ollama, LM Studio server, DeepSeek, any OpenAI- or Anthropic-compatible API)
 

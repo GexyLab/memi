@@ -373,6 +373,13 @@ Il server è `C:/Program Files/Memi/app/src/adapters/mcp-stdio.js`, avviato dal 
 `memory_recall`, `memory_learn`, `memory_feedback`, `memory_record`, `memory_digest` e
 `memory_digest_done`. Invia anche istruzioni che dicono al modello quando usarli.
 
+Lo stesso server serve entrambe le generazioni del protocollo. I client con MCP **2026-07-28** (fra cui Claude Code)
+mandano versione, identità e capacità con ogni richiesta e cominciano con `server/discover`. I client più vecchi
+cominciano con `initialize` (dalla 2025-11-25 fino alla 2024-11-05). Quando la lista degli strumenti cambia, perché un
+modulo è stato acceso o spento, i client in ascolto ricevono `notifications/tools/list_changed` e la rileggono senza
+riavvio: i client nuovi dopo `subscriptions/listen`, quelli vecchi dopo `initialize`. La lista è la stessa per ogni
+connessione; `tools/list` dice ai client di tenerla in cache per un minuto.
+
 **Claude Desktop**: `%APPDATA%\Claude\claude_desktop_config.json`.
 **Gemini CLI**: `%USERPROFILE%\.gemini\settings.json`.
 **LM Studio**: `%USERPROFILE%\.lmstudio\mcp.json`. Cline, Cherry Studio e la maggior parte delle app MCP usano la stessa struttura:
@@ -410,6 +417,11 @@ URL `http://127.0.0.1:4777/mcp`, header `Authorization: Bearer <token>` (da `ame
 Impostazioni → Strumenti esterni → aggiungi un server di tipo MCP (Streamable HTTP) con quell'URL e il token. Se Open WebUI
 gira in Docker, `127.0.0.1` è il container stesso. Usa invece `host.docker.internal`: aggiungilo a
 `server.allowedHosts` e, a seconda della tua configurazione Docker, metti il servizio in ascolto anche su un indirizzo raggiungibile (`allowRemote`).
+
+I client con MCP 2026-07-28 mandano una richiesta per POST, con le intestazioni `MCP-Protocol-Version`, `Mcp-Method` e,
+per `tools/call`, `Mcp-Name` uguali al corpo; se non coincidono la risposta è `400`, un metodo sconosciuto riceve `404`.
+`subscriptions/listen` risponde con uno stream di eventi (SSE) che resta aperto e porta i cambi della lista degli
+strumenti. I client più vecchi funzionano come prima (risposte JSON, richieste a gruppi ammesse).
 
 ### Proxy (Ollama, server di LM Studio, DeepSeek, qualsiasi API compatibile con OpenAI o Anthropic)
 

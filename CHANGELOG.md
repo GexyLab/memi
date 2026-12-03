@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **MCP 2026-07-28** next to the older protocol, on stdio and HTTP: `server/discover`, version, identity and
+  capabilities in every request, `resultType` and server info in every result, the new error codes (unsupported
+  version, missing field, header mismatch) and, on HTTP, the `MCP-Protocol-Version` / `Mcp-Method` / `Mcp-Name`
+  checks with their status codes. Older clients (`initialize`, 2025-11-25 back to 2024-11-05) work as before.
+- **Tool list changes** reach the clients that listen: `subscriptions/listen` (a stream on HTTP), or an older client
+  after `initialize` on stdio, gets `notifications/tools/list_changed` within a few seconds of a module being turned
+  on or off. `tools/list` carries `ttlMs` and `cacheScope` (Claude Code refuses the list without them).
+
 ## 0.5.0 - 2026-11-30
 
 - **Modules**: optional parts of Memi that each person turns on or off (`amem modules`, `amem modules

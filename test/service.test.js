@@ -477,3 +477,93 @@ test('publish prod: every changed part needs a higher version and a CHANGELOG en
   const U = await import('../src/update.js');
   assert.ok(U.verifyManifest('{"a":1}', U.signManifest('{"a":1}', privateKey), PUBLIC_KEY));
 });
+
+test('MCP 2026-07-28 and older clients: discover, stateless requests, errors, HTTP headers', async () => {
+  const { handleRpc, SUPPORTED } = await import('../src/mcp.js');
+  const meta = (v = '2026-07-28', caps = {}) => ({ 'io.modelcontextprotocol/protocolVersion': v, 'io.modelcontextprotocol/clientCapabilities': caps, 'io.modelcontextprotocol/clientInfo': { name: 't', version: '1' } });
+  const d = (await handleRpc({ jsonrpc: '2.0', id: 'd', method: 'server/discover', params: { _meta: meta() } }, claude)).result;
+  assert.equal(d.resultType, 'complete'); assert.deepEqual(d.supportedVersions, SUPPORTED);
+  assert.equal(d.capabilities.tools.listChanged, true); assert.equal(d._meta['io.modelcontextprotocol/serverInfo'].name, 'memi');
+  const l = (await handleRpc({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: { _meta: meta() } }, claude)).result;
+  assert.equal(l.resultType, 'complete'); assert.ok(l.tools.some((t) => t.name === 'memory_recall'));
+  assert.equal(typeof l.ttlMs, 'number'); assert.ok(['public', 'private'].includes(l.cacheScope)); // Claude Code requires both
+  const c = (await handleRpc({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'memory_recall', arguments: { query: 'x' }, _meta: meta() } }, claude)).result;
+  assert.equal(c.resultType, 'complete'); assert.equal(c.content[0].type, 'text');
+  const noCaps = await handleRpc({ jsonrpc: '2.0', id: 3, method: 'tools/list', params: { _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28' } } }, claude);
+  assert.equal(noCaps.error.code, -32602);
+  const old = await handleRpc({ jsonrpc: '2.0', id: 4, method: 'tools/list', params: { _meta: meta('2099-01-01') } }, claude);
+  assert.equal(old.error.code, -32022); assert.deepEqual(old.error.data, { supported: SUPPORTED, requested: '2099-01-01' });
+  assert.equal((await handleRpc({ jsonrpc: '2.0', id: 5, method: 'nope', params: { _meta: meta() } }, claude)).error.code, -32601);
+  assert.equal((await handleRpc({ jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'nope', _meta: meta() } }, claude)).error.code, -32602);
+  // Older clients: initialize picks the version they asked for when known, else the newest older one.
+  assert.equal((await handleRpc({ id: 7, method: 'initialize', params: { protocolVersion: '2025-06-18' } }, claude)).result.protocolVersion, '2025-06-18');
+  assert.equal((await handleRpc({ id: 8, method: 'initialize', params: { protocolVersion: '1999-01-01' } }, claude)).result.protocolVersion, '2025-11-25');
+  assert.equal((await handleRpc({ id: 9, method: 'tools/list' }, claude)).result.resultType, undefined);
+
+  const port = 47921; servers.push(startServer(port));
+  await new Promise((r) => setTimeout(r, 100));
+  const token = addAgent({ id: 'mcp-modern', family: 'gemini' });
+  const post = (body, h = {}) => req(port, 'POST', '/mcp', { body, headers: { authorization: `Bearer ${token}`, accept: 'application/json, text/event-stream', ...h } });
+  const hdr = (method, name) => ({ 'mcp-protocol-version': '2026-07-28', 'mcp-method': method, ...(name && { 'mcp-name': name }) });
+  const ok = await post({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: { _meta: meta() } }, hdr('tools/list'));
+  assert.equal(ok.status, 200); assert.equal(JSON.parse(ok.body).result.resultType, 'complete');
+  const mis = await post({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: { _meta: meta() } }, hdr('tools/call'));
+  assert.equal(mis.status, 400); assert.equal(JSON.parse(mis.body).error.code, -32020);
+  const noName = await post({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'memory_recall', arguments: { query: 'x' }, _meta: meta() } }, hdr('tools/call'));
+  assert.equal(noName.status, 400);
+  const b64 = `=?base64?${Buffer.from('memory_recall').toString('base64')}?=`;
+  const named = await post({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'memory_recall', arguments: { query: 'x' }, _meta: meta() } }, hdr('tools/call', b64));
+  assert.equal(named.status, 200);
+  assert.equal((await post({ jsonrpc: '2.0', id: 5, method: 'nope', params: { _meta: meta() } }, hdr('nope'))).status, 404);
+  assert.equal((await post({ jsonrpc: '2.0', id: 6, method: 'tools/list', params: { _meta: meta('2099-01-01') } }, { ...hdr('tools/list'), 'mcp-protocol-version': '2099-01-01' })).status, 400);
+  assert.equal((await post({ jsonrpc: '2.0', method: 'notifications/initialized', params: { _meta: meta() } }, hdr('notifications/initialized'))).status, 202);
+  assert.equal((await req(port, 'GET', '/mcp', { headers: { authorization: `Bearer ${token}` } })).status, 405);
+});
+
+test('MCP tool list changes reach listening clients: stdio (old and new) and an HTTP stream', async () => {
+  const { spawn } = await import('node:child_process');
+  const meta = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': {} };
+  const until = async (f, ms = 8000) => { const end = Date.now() + ms; while (Date.now() < end) { if (f()) return true; await new Promise((r) => setTimeout(r, 100)); } return false; };
+  const cli = (...a) => execFileSync(process.execPath, ['--no-warnings', path.join(ROOT, 'bin/amem.js'), ...a], { env: { ...process.env } });
+
+  // stdio: an older client (initialize) and a new one (subscriptions/listen) on the same process.
+  const child = spawn(process.execPath, ['--no-warnings', path.join(ROOT, 'src/adapters/mcp-stdio.js')], { env: { ...process.env } });
+  const lines = [];
+  let pending = '';
+  child.stdout.on('data', (c) => { pending += c; let i; while ((i = pending.indexOf('\n')) >= 0) { lines.push(JSON.parse(pending.slice(0, i))); pending = pending.slice(i + 1); } });
+  const write = (m) => child.stdin.write(JSON.stringify(m) + '\n');
+  write({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25' } });
+  write({ jsonrpc: '2.0', id: 'listen-1', method: 'subscriptions/listen', params: { _meta: meta, notifications: { toolsListChanged: true, promptsListChanged: true } } });
+  assert.ok(await until(() => lines.some((m) => m.method === 'notifications/subscriptions/acknowledged')));
+  assert.equal(lines.find((m) => m.id === 1).result.capabilities.tools.listChanged, true);
+  const ack = lines.find((m) => m.method === 'notifications/subscriptions/acknowledged');
+  assert.deepEqual(ack.params, { _meta: { 'io.modelcontextprotocol/subscriptionId': 'listen-1' }, notifications: { toolsListChanged: true } });
+  assert.ok(!lines.some((m) => m.id === 'listen-1')); // no response while the subscription is open
+
+  // HTTP: the listen POST answers with an SSE stream; its first event is the acknowledgment.
+  const port = 47922; servers.push(startServer(port));
+  await new Promise((r) => setTimeout(r, 100));
+  const token = addAgent({ id: 'mcp-listen', family: 'chatgpt' });
+  const events = [];
+  const body = JSON.stringify({ jsonrpc: '2.0', id: 7, method: 'subscriptions/listen', params: { _meta: meta, notifications: { toolsListChanged: true } } });
+  const sse = http.request({ host: '127.0.0.1', port, method: 'POST', path: '/mcp', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${token}`, 'mcp-protocol-version': '2026-07-28', 'mcp-method': 'subscriptions/listen' } }, (res) => {
+    assert.match(res.headers['content-type'], /text\/event-stream/);
+    let b = ''; res.on('data', (c) => { b += c; let i; while ((i = b.indexOf('\n\n')) >= 0) { const e = b.slice(0, i); b = b.slice(i + 2); if (e.startsWith('data: ')) events.push(JSON.parse(e.slice(6))); } });
+  });
+  sse.on('error', () => {}); sse.end(body);
+  assert.ok(await until(() => events.length > 0));
+  assert.equal(events[0].method, 'notifications/subscriptions/acknowledged');
+  await new Promise((r) => setTimeout(r, 2300)); // both watchers have taken their first look at the list
+
+  try {
+    cli('modules', 'disable', 'hello'); // the module's tool leaves the list: everyone listening is told
+    assert.ok(await until(() => lines.some((m) => m.method === 'notifications/tools/list_changed' && m.params?._meta?.['io.modelcontextprotocol/subscriptionId'] === 'listen-1')), 'new stdio client notified');
+    assert.ok(lines.some((m) => m.method === 'notifications/tools/list_changed' && !m.params), 'older stdio client notified');
+    assert.ok(await until(() => events.some((m) => m.method === 'notifications/tools/list_changed' && m.params._meta['io.modelcontextprotocol/subscriptionId'] === 7)), 'HTTP stream notified');
+  } finally {
+    cli('modules', 'enable', 'hello');
+    sse.destroy();
+    child.stdin.end();
+    await new Promise((r) => child.once('exit', r));
+  }
+});

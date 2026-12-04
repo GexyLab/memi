@@ -46,9 +46,11 @@ const TOOLS = [
 ];
 
 // Memi's own tools, then those of the enabled modules (never one with a name already taken).
-const allTools = () => [...TOOLS, ...moduleTools(new Set(TOOLS.map((t) => t.name)))];
+// who: the caller. A module's list may depend on it (the spec allows a list that varies by the authorization of the
+// request, never by connection): e.g. the gateway offers its tools as they are to some agents, through two fixed tools to others.
+const allTools = (who) => [...TOOLS, ...moduleTools(new Set(TOOLS.map((t) => t.name)), who)];
 
-const listedTools = () => allTools().map(({ run, readOnly, module, ...t }) => t);
+const listedTools = (who) => allTools(who).map(({ run, readOnly, module, checksAccess, ...t }) => t);
 
 // ---- protocol versions -------------------------------------------------------------------------
 export const MODERN = '2026-07-28';
@@ -67,32 +69,37 @@ export const modernVersion = (msg) => (msg && typeof msg === 'object' && !Array.
   ? msg.params?._meta?.[`${K}protocolVersion`] ?? null : null);
 
 // ---- tool list changes -------------------------------------------------------------------------
-// A listener: { send(message), id } for a 2026-07-28 subscription, { send, legacy: true } for an older client.
+// A listener: { send(message), id, who } for a 2026-07-28 subscription, { send, legacy: true, who } for an older
+// client. Each one is told when the list *it* gets changes.
 const listeners = new Set();
-let watch = null, lastSig = null;
+let watch = null;
 
-export const toolsSignature = () => crypto.createHash('sha256').update(JSON.stringify(listedTools())).digest('hex');
+export const toolsSignature = (who) => crypto.createHash('sha256').update(JSON.stringify(listedTools(who))).digest('hex');
+const whoKey = (who) => `${who?.agent}|${who?.family}|${who?.perms}`;
 
-export function notifyToolsChanged() {
-  for (const l of listeners) {
-    const params = l.legacy ? undefined : { _meta: { [`${K}subscriptionId`]: l.id } };
-    try { l.send({ jsonrpc: '2.0', method: 'notifications/tools/list_changed', ...(params && { params }) }); } catch { listeners.delete(l); }
-  }
+function notify(l) {
+  const params = l.legacy ? undefined : { _meta: { [`${K}subscriptionId`]: l.id } };
+  try { l.send({ jsonrpc: '2.0', method: 'notifications/tools/list_changed', ...(params && { params }) }); } catch { listeners.delete(l); }
 }
 
+export function notifyToolsChanged() { for (const l of listeners) notify(l); }
+
 function checkTools() {
-  let sig;
-  try { sig = toolsSignature(); } catch { return; }
-  if (lastSig !== null && sig !== lastSig) notifyToolsChanged();
-  lastSig = sig;
+  const sigs = new Map(); // one computation per caller identity
+  for (const l of [...listeners]) {
+    const key = whoKey(l.who);
+    if (!sigs.has(key)) { try { sigs.set(key, toolsSignature(l.who)); } catch { sigs.set(key, null); } }
+    const sig = sigs.get(key);
+    if (sig === null) continue;
+    if (l.sig !== undefined && l.sig !== sig) notify(l);
+    l.sig = sig;
+  }
 }
 
 export function addListener(l) {
+  try { l.sig = toolsSignature(l.who); } catch { /* next check */ }
   listeners.add(l);
-  if (!watch) {
-    lastSig = null; checkTools();
-    watch = setInterval(checkTools, 2000); watch.unref(); // module settings apply within ~1 s; never keeps a process alive
-  }
+  if (!watch) { watch = setInterval(checkTools, 2000); watch.unref(); } // module settings apply within ~1 s; never keeps a process alive
   return () => removeListener(l);
 }
 
@@ -122,12 +129,24 @@ export const httpStatus = (r) => (!r?.error ? 200 : r.error.code === ERR.notFoun
   : [ERR.invalidParams, ERR.headerMismatch, ERR.missingCapability, ERR.unsupportedVersion].includes(r.error.code) ? 400 : 200);
 
 // ---- requests ----------------------------------------------------------------------------------
-async function callTool(params, who) {
-  const t = allTools().find((x) => x.name === params?.name);
+// call: { era, client, capabilities, inputResponses, requestState }, for tools that must know who asks (a gateway).
+async function callTool(params, who, call) {
+  const t = allTools(who).find((x) => x.name === params?.name);
   if (!t) return { error: [ERR.invalidParams, `unknown tool ${params?.name}`] };
-  if (who.perms === 'r' && t.name !== 'memory_recall' && !t.readOnly) return { result: { isError: true, content: [{ type: 'text', text: 'read-only agent' }] } };
+  // Module tools decide for themselves (a gateway checks its own rules); Memi's own: recall only.
+  if (who.perms === 'r' && !t.module && t.name !== 'memory_recall') return { result: { isError: true, content: [{ type: 'text', text: 'read-only agent' }] } };
+  if (who.perms === 'r' && t.module && !t.readOnly && !t.checksAccess) return { result: { isError: true, content: [{ type: 'text', text: 'read-only agent' }] } };
   try {
-    const r = await t.run(params.arguments || {}, who);
+    const r = await t.run(params.arguments || {}, who, call);
+    if (r && typeof r === 'object' && r.inputRequired) {
+      if (call.era !== 'modern') return { result: { isError: true, content: [{ type: 'text', text: r.inputRequired.legacyText || 'this call needs a confirmation that this client cannot show' }] } };
+      const { inputRequests, requestState } = r.inputRequired;
+      return { result: { resultType: 'input_required', inputRequests, ...(requestState && { requestState }) } };
+    }
+    if (r && typeof r === 'object' && r.raw) {
+      const { content, structuredContent, isError } = r.raw;
+      return { result: { content: Array.isArray(content) ? content : [], ...(structuredContent !== undefined && { structuredContent }), ...(isError && { isError: true }) } };
+    }
     const text = t.name === 'memory_recall' ? (r.text || 'nothing relevant stored') : typeof r === 'string' ? r : JSON.stringify(r);
     return { result: { content: [{ type: 'text', text }] } };
   } catch (e) { return { result: { isError: true, content: [{ type: 'text', text: String(e.message || e) }] } }; }
@@ -145,14 +164,15 @@ export async function handleRpc(msg, who, conn = {}) {
   switch (method) {
     case 'initialize': {
       const asked = params?.protocolVersion;
-      if (conn.send && !conn.legacy) { conn.legacy = { send: conn.send, legacy: true }; addListener(conn.legacy); }
+      if (conn.send && !conn.legacy) { conn.legacy = { send: conn.send, legacy: true, who }; addListener(conn.legacy); }
+      if (conn.send) { conn.client = params?.clientInfo || null; conn.capabilities = params?.capabilities || {}; } // the stdio process is this client's
       return reply({ protocolVersion: LEGACY.includes(asked) ? asked : LEGACY[0], capabilities: { tools: { listChanged: !!conn.send } }, serverInfo: SERVER_INFO, instructions: INSTRUCTIONS });
     }
     case 'notifications/initialized': case 'notifications/cancelled': return null;
     case 'ping': return reply({});
-    case 'tools/list': return reply({ tools: listedTools() });
+    case 'tools/list': return reply({ tools: listedTools(who) });
     case 'tools/call': {
-      const r = await callTool(params, who);
+      const r = await callTool(params, who, { era: 'legacy', client: conn.client || null, capabilities: conn.capabilities || {} });
       return r.error ? fail(...r.error) : reply(r.result);
     }
     default: return fail(ERR.notFound, `method not found: ${method}`);
@@ -173,9 +193,12 @@ async function modern(msg, who, conn, version, fail) {
     case 'server/discover':
       return reply({ supportedVersions: SUPPORTED, capabilities: { tools: { listChanged: true } }, instructions: INSTRUCTIONS, ...CACHE });
     case 'ping': return reply({});
-    case 'tools/list': return reply({ tools: listedTools(), ...CACHE });
+    case 'tools/list': return reply({ tools: listedTools(who), ...CACHE });
     case 'tools/call': {
-      const r = await callTool(params, who);
+      const r = await callTool(params, who, {
+        era: 'modern', client: meta[`${K}clientInfo`] || null, capabilities: meta[`${K}clientCapabilities`] || {},
+        inputResponses: params.inputResponses, requestState: params.requestState,
+      });
       return r.error ? fail(...r.error) : reply(r.result);
     }
     case 'subscriptions/listen': {
@@ -184,7 +207,7 @@ async function modern(msg, who, conn, version, fail) {
       // The acknowledgment is the first message of the subscription; nothing is sent on it before.
       conn.send({ jsonrpc: '2.0', method: 'notifications/subscriptions/acknowledged', params: { _meta: { [`${K}subscriptionId`]: id }, notifications: accepted } });
       if (accepted.toolsListChanged) {
-        const l = { send: conn.send, id };
+        const l = { send: conn.send, id, who };
         addListener(l);
         (conn.subs ??= new Map()).set(id, l);
       }

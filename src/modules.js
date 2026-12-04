@@ -8,7 +8,13 @@
 //                                   ctx: { event, agent, family, project, os, session, prompt, query, tool, command,
 //                                          paths, cwd, transcript, dryRun }
 //   commands: { <name>: { help, run(args, api) } }       `amem <name> …`; args: { pos, flags, cwd, who }
-//   mcpTools: [ { name, description, inputSchema, readOnly?, run(input, who, api) } ]
+//   mcpTools: [ { name, description, inputSchema, title?, annotations?, readOnly?, run(input, who, api, call) } ]
+//                                   or mcpTools(api, who) returning that list for that caller (one that changes, e.g. a gateway's); call: { client,
+//                                   capabilities, era: 'modern'|'legacy', inputResponses, requestState }.
+//                                   run returns a value (shown as text), { raw: { content, structuredContent?,
+//                                   isError? } } (an MCP result as is), or { inputRequired: { inputRequests,
+//                                   requestState } } (ask the client first, 2026-07-28 multi-round-trip)
+//   toolPermission(name, api)       for the Claude Code hook: 'allow' | 'ask' | 'deny' | null for one of its tools
 // api: { id, version, settings, db, home, memiVersion, record(event, who, ctx), log(message) }
 import fs from 'node:fs';
 import path from 'node:path';
@@ -118,22 +124,38 @@ export function moduleHelp() {
 }
 
 // MCP tools of the enabled modules, in the shape of src/mcp.js (run(input, who)).
-export function moduleTools(reserved = new Set()) {
+export function moduleTools(reserved = new Set(), who) {
   const tools = [];
   for (const m of usable()) {
     if (!isEnabled(m.info.id)) continue;
-    for (const t of Array.isArray(m.impl.mcpTools) ? m.impl.mcpTools : []) {
+    let list;
+    try { list = typeof m.impl.mcpTools === 'function' ? m.impl.mcpTools(apiFor(m), who) : m.impl.mcpTools; } catch (e) { logModuleError(m.info.id, 'mcpTools', e); continue; }
+    for (const t of Array.isArray(list) ? list : []) {
       if (!t?.name || typeof t.run !== 'function' || reserved.has(t.name)) continue;
+      reserved.add(t.name);
       tools.push({
-        name: t.name, description: t.description || '', inputSchema: t.inputSchema || { type: 'object', properties: {} },
-        readOnly: !!t.readOnly, module: m.info.id,
-        run: async (input, who) => {
-          try { return await t.run(input, who, apiFor(m)); } catch (e) { logModuleError(m.info.id, `tool ${t.name}`, e); throw e; }
+        name: t.name, ...(t.title && { title: t.title }), description: t.description || '',
+        inputSchema: t.inputSchema || { type: 'object', properties: {} }, ...(t.annotations && { annotations: t.annotations }),
+        readOnly: !!t.readOnly, checksAccess: !!t.checksAccess, module: m.info.id,
+        run: async (input, who, call = {}) => {
+          try { return await t.run(input, who, apiFor(m), call); } catch (e) { logModuleError(m.info.id, `tool ${t.name}`, e); throw e; }
         },
       });
     }
   }
   return tools;
+}
+
+// What the enabled modules say about one of their tools for the Claude Code permission prompt (first answer wins).
+export function moduleToolPermission(name) {
+  for (const m of usable()) {
+    if (typeof m.impl.toolPermission !== 'function' || !isEnabled(m.info.id)) continue;
+    try {
+      const d = m.impl.toolPermission(name, apiFor(m));
+      if (d === 'allow' || d === 'ask' || d === 'deny') return { decision: d, module: m.info.id };
+    } catch (e) { logModuleError(m.info.id, 'toolPermission', e); }
+  }
+  return null;
 }
 
 // Every module found, for `amem modules` and the Memi window.
@@ -148,7 +170,7 @@ export function listModules() {
       enabled: m.status === 'ok' && s.enabled === true, enabledByDefault: man.enabledByDefault !== false,
       settings: man.settings || {}, values: Object.fromEntries(Object.entries(s).filter(([k]) => k !== 'enabled')),
       commands: m.impl ? Object.keys(m.impl.commands || {}).filter((n) => !CORE_COMMANDS.has(n)) : [],
-      tools: m.impl && Array.isArray(m.impl.mcpTools) ? m.impl.mcpTools.map((t) => t?.name).filter(Boolean) : [],
+      tools: (() => { try { const l = typeof m.impl?.mcpTools === 'function' ? m.impl.mcpTools(apiFor(m)) : m.impl?.mcpTools; return Array.isArray(l) ? l.map((t) => t?.name).filter(Boolean) : []; } catch { return []; } })(),
     };
   });
 }

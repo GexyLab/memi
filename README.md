@@ -309,6 +309,23 @@ amem update status      # last check and its result
 
 The *Modules* tab of the [Memi window](#the-memi-window) shows the same and has the same buttons. When an update
 replaces `memi-tray.exe`, the status icon starts the new one and closes by itself (`--relaunch`).
+### MCP gateway
+
+The `mcp-gateway` module puts other MCP servers behind Memi: every AI connected to Memi's MCP server gets their tools
+as `<server>__<tool>`, configured once in `~/.memi/mcp.json`. Servers start on the first call and stop when unused.
+Your rules decide what runs (`allow`, `ask`, `deny`; a new server asks for everything), and a tool whose
+description changes is hidden until you approve it again. Models with a small context get two fixed tools
+(`tools_search`, `tools_call`) instead of every schema, and `tools_run` runs a script that chains several calls and
+returns only the result.
+
+```powershell
+amem mcp import                    # what Claude Code, Claude Desktop, Codex, Gemini CLI, LM Studio already have
+amem mcp import github             # put it behind Memi
+amem mcp allow github list_issues  # this one runs without asking
+```
+
+Details, secrets and every command: [modules/mcp-gateway/README.md](modules/mcp-gateway/README.md).
+
 ## Connect your AI clients
 
 Every client has an **identity**: an agent name (e.g. `codex`) and a model **family**. The families are
@@ -344,7 +361,7 @@ In `%USERPROFILE%\.claude\settings.json`, one command for every hook event:
   "hooks": {
     "SessionStart":     [{ "hooks": [{ "type": "command", "command": "\"C:/Program Files/Memi/node/node.exe\" --no-warnings \"C:/Program Files/Memi/app/src/adapters/claude-code.js\"", "timeout": 10 }] }],
     "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "\"C:/Program Files/Memi/node/node.exe\" --no-warnings \"C:/Program Files/Memi/app/src/adapters/claude-code.js\"", "timeout": 10 }] }],
-    "PreToolUse":       [{ "matcher": "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|Agent", "hooks": [{ "type": "command", "command": "\"C:/Program Files/Memi/node/node.exe\" --no-warnings \"C:/Program Files/Memi/app/src/adapters/claude-code.js\"", "timeout": 10 }] }],
+    "PreToolUse":       [{ "matcher": "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|Agent|mcp__memi__.*", "hooks": [{ "type": "command", "command": "\"C:/Program Files/Memi/node/node.exe\" --no-warnings \"C:/Program Files/Memi/app/src/adapters/claude-code.js\"", "timeout": 10 }] }],
     "SubagentStart":    [{ "hooks": [{ "type": "command", "command": "\"C:/Program Files/Memi/node/node.exe\" --no-warnings \"C:/Program Files/Memi/app/src/adapters/claude-code.js\"", "timeout": 10 }] }],
     "Stop":             [{ "hooks": [{ "type": "command", "command": "\"C:/Program Files/Memi/node/node.exe\" --no-warnings \"C:/Program Files/Memi/app/src/adapters/claude-code.js\"", "timeout": 10 }] }]
   }
@@ -355,7 +372,8 @@ What each hook does:
 - **SessionStart** injects core rules, always-on rules and the project's open questions.
 - **UserPromptSubmit** records your prompt in the diary, together with what the assistant said before it, and
   injects the rules relevant to it.
-- **PreToolUse** injects the rules for the command or file about to be touched.
+- **PreToolUse** injects the rules for the command or file about to be touched. For the tools of the
+  [MCP gateway](#mcp-gateway) (`mcp__memi__…`) it also answers Claude Code's permission prompt with your rule.
 - **SubagentStart** gives subagents the core rules.
 - **Stop** remembers the last answer, so the next prompt's correction has context.
 

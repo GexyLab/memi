@@ -26,9 +26,9 @@ con una sua proposta); Figma e connettori claude.ai (restano diretti).
   - [x] 0b. `src/mcp.js`: richieste senza handshake, `server/discover`, risposta corretta per ciascuna versione; stdio e HTTP
   - [x] 0c. `subscriptions/listen` e `notifications/tools/list_changed` (stdio; HTTP con stream), pronti per il catalogo
   - [x] 0d. Test con client vecchio e nuovo; prova con Claude Code; CHANGELOG e README EN/IT
-- [ ] 1. Catalogo, import, smistamento con strumenti veri, avvio al bisogno, approvazione delle descrizioni, regole di accesso → `mcp-gateway` 0.1.0
-- [ ] 2. Strumenti fissi (`tools_search`, `tools_call`) e ricerca con la memoria, scelta per agente, server HTTP per i client HTTP, eventi nel diario → 0.2.0
-- [ ] 3. `tools_run` (script in un processo Node con `--permission`, 60 s, 20.000 caratteri) → 0.3.0
+- [x] 1. Catalogo, import, smistamento con strumenti veri, avvio al bisogno, approvazione delle descrizioni, regole di accesso → `mcp-gateway` 0.1.0
+- [x] 2. Strumenti fissi (`tools_search`, `tools_call`) e ricerca con la memoria, scelta per agente, server HTTP per i client HTTP, eventi nel diario → 0.2.0
+- [x] 3. `tools_run` (script in un processo Node con `--permission`, 60 s, 20.000 caratteri) → 0.3.0
 
 ## Decisioni (2026-11-29, accettati tutti i consigli)
 1. Passano da Memi solo i server scelti dall'utente (`amem mcp add`, `amem mcp import` con scelta).
@@ -83,3 +83,33 @@ con una sua proposta); Figma e connettori claude.ai (restano diretti).
   (provata solo con i test: stdio vecchio e nuovo, stream HTTP); da guardare nella fase 1 con il catalogo.
 - Un giro di test è fallito una volta (3 test HTTP) e poi è passato due volte: probabilmente test lanciati in
   contemporanea dall'altra sessione sulle stesse porte 479xx.
+- 2026-12-04: fase 0 pubblicata su development (30a2bcf, da memi-61 su richiesta dell'utente: nessuna sessione di
+  pubblicazione centralizzata attiva). Fase 1 fatta: `modules/mcp-gateway/` (index.js, client.js, sources.js, README
+  EN/IT, CHANGELOG), `test/gateway.test.js` (3 test; 25 su 25 in tutto), server di prova
+  `test/fixtures/mcp-servers/echo.mjs`. Nel nucleo: `mcpTools(api)` come funzione, contesto della chiamata per gli
+  strumenti dei moduli (client, capacità, era, risposte), risultati `raw` e `inputRequired` (MRTR 2026-07-28),
+  `toolPermission` dei moduli usato dall'hook `PreToolUse` di Claude Code, `--` e `--env`/`--header` ripetibili nella CLI.
+  Prova reale: Claude Code (`claude -p`) chiama `mcp__memi__echo__echo` attraverso Memi.
+- Prima di «pubblica prod»: Memi va alzato (0.6.0: API dei moduli nuova) e `modules/mcp-gateway/module.json` deve
+  chiedere `"memi": ">=0.6.0"`; ora dice `>=0.5.0` perché il repo è ancora 0.5.0.
+- Il matcher `PreToolUse` nei `~/.claude/settings.json` dell'utente non include ancora `mcp__memi__.*` (README
+  aggiornato, impostazioni dell'utente non toccate); senza, Claude Code mostra comunque la sua richiesta di permesso
+  per gli strumenti MCP non consentiti, ma `allow`/`deny` di Memi non la saltano. 2026-12-04: aggiunto su richiesta
+  dell'utente; la risposta dell'hook arriva con la versione installata che contiene `permissionFor` (dopo prod).
+- Per la fase 2: le richieste di permesso «ask» via elicitation funzionano solo su stdio (la `requestState` è firmata
+  con una chiave del processo); il servizio HTTP ne avrà bisogno di una sua. I client vecchi (`initialize`) con
+  elicitation non vengono ancora interrogati (servirebbe una richiesta dal server al client): oggi rifiuto con il comando.
+- 2026-12-04: fase 2 fatta (`mcp-gateway` 0.2.0). Nel nucleo: `mcpTools(api, who)` e notifiche di cambio lista per
+  identità di chi ascolta. Scelta per agente con l'impostazione `realToolsFor` (famiglie o id, predefinito `claude`),
+  non per client (la specifica vieta liste diverse per connessione, ammette liste diverse per autorizzazione). La
+  «ricerca con la memoria» per ora usa parole e uso dal diario (eventi `tool`, 60 giorni); le regole con `--use`
+  arriveranno con `tool-routing`. Nel servizio le `${env:NOME}` sono quelle dell'account del servizio.
+- 2026-12-04: fase 3 fatta (`mcp-gateway` 0.3.0, `runner.js`). **Il modello dei permessi di Node (24.22 e 22.15) non
+  blocca la rete**: `fetch` e `net` restano aperti con `--permission`. Il runner la chiude da sé: `fetch`/`WebSocket`
+  tolti e bloccati, moduli interni solo da un elenco ammesso con `module.registerHooks` (copre anche `import()` dentro
+  `Function`), `process.getBuiltinModule` filtrato, `process.binding`/`dlopen`/`kill`/`_debugProcess` bloccati; provato
+  con una serie di tentativi su entrambe le versioni. Resta un confine di processo, non una sandbox contro falle di
+  Node. Gli strumenti «ask» dentro uno script: solo per Claude Code (l'hook risponde sempre «ask» a `tools_run`, che
+  mostra il codice). Prova reale: Claude Code (`claude -p`) esegue uno script con tre chiamate. 27 test su 27.
+- Fasi 0-3 fatte. Restano fuori (proposte a parte): ricette, credenziali cifrate (DPAPI), OAuth, client senza MCP
+  via proxy delle API, QuickJS-WASM come isolamento più forte.

@@ -313,6 +313,23 @@ amem update status      # last check and its result
 La scheda *Moduli* della [finestra di Memi](#la-finestra-di-memi) mostra le stesse cose e ha gli stessi pulsanti.
 Quando un aggiornamento sostituisce `memi-tray.exe`, l'icona di stato avvia quello nuovo e si chiude da sola
 (`--relaunch`).
+### Smistamento MCP
+
+Il modulo `mcp-gateway` mette altri server MCP dietro Memi: ogni IA collegata al server MCP di Memi riceve i loro
+strumenti come `<server>__<strumento>`, configurati una volta sola in `~/.memi/mcp.json`. I server partono alla prima
+chiamata e si fermano quando non servono. Le tue regole decidono cosa parte (`allow`, `ask`, `deny`; un server nuovo
+chiede per tutto), e uno strumento la cui descrizione cambia resta nascosto finché non lo approvi di nuovo. I modelli
+con poco contesto ricevono due strumenti fissi (`tools_search`, `tools_call`) invece di tutti gli schemi, e `tools_run`
+esegue uno script che concatena più chiamate e restituisce solo il risultato.
+
+```powershell
+amem mcp import                    # cosa hanno già Claude Code, Claude Desktop, Codex, Gemini CLI, LM Studio
+amem mcp import github             # mettilo dietro Memi
+amem mcp allow github list_issues  # questo parte senza chiedere
+```
+
+Dettagli, segreti e tutti i comandi: [modules/mcp-gateway/README.it.md](modules/mcp-gateway/README.it.md).
+
 ## Collegare i client IA
 
 Ogni client ha un'**identità**: un nome di agente (es. `codex`) e una **famiglia** di modelli. Le famiglie sono
@@ -348,7 +365,7 @@ In `%USERPROFILE%\.claude\settings.json`, un comando per ogni evento hook:
   "hooks": {
     "SessionStart":     [{ "hooks": [{ "type": "command", "command": "\"C:/Program Files/Memi/node/node.exe\" --no-warnings \"C:/Program Files/Memi/app/src/adapters/claude-code.js\"", "timeout": 10 }] }],
     "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "\"C:/Program Files/Memi/node/node.exe\" --no-warnings \"C:/Program Files/Memi/app/src/adapters/claude-code.js\"", "timeout": 10 }] }],
-    "PreToolUse":       [{ "matcher": "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|Agent", "hooks": [{ "type": "command", "command": "\"C:/Program Files/Memi/node/node.exe\" --no-warnings \"C:/Program Files/Memi/app/src/adapters/claude-code.js\"", "timeout": 10 }] }],
+    "PreToolUse":       [{ "matcher": "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|Agent|mcp__memi__.*", "hooks": [{ "type": "command", "command": "\"C:/Program Files/Memi/node/node.exe\" --no-warnings \"C:/Program Files/Memi/app/src/adapters/claude-code.js\"", "timeout": 10 }] }],
     "SubagentStart":    [{ "hooks": [{ "type": "command", "command": "\"C:/Program Files/Memi/node/node.exe\" --no-warnings \"C:/Program Files/Memi/app/src/adapters/claude-code.js\"", "timeout": 10 }] }],
     "Stop":             [{ "hooks": [{ "type": "command", "command": "\"C:/Program Files/Memi/node/node.exe\" --no-warnings \"C:/Program Files/Memi/app/src/adapters/claude-code.js\"", "timeout": 10 }] }]
   }
@@ -359,7 +376,8 @@ Cosa fa ciascun hook:
 - **SessionStart** inietta le regole `core`, quelle sempre attive e le domande aperte del progetto.
 - **UserPromptSubmit** registra il tuo prompt nel diario, insieme a ciò che l'assistente ha detto prima, e
   inietta le regole rilevanti per esso.
-- **PreToolUse** inietta le regole per il comando o il file che sta per essere toccato.
+- **PreToolUse** inietta le regole per il comando o il file che sta per essere toccato. Per gli strumenti dello
+  [smistamento MCP](#smistamento-mcp) (`mcp__memi__…`) risponde anche alla richiesta di permesso di Claude Code con la tua regola.
 - **SubagentStart** dà ai subagent le regole `core`.
 - **Stop** ricorda l'ultima risposta, così la correzione del prompt successivo ha un contesto.
 

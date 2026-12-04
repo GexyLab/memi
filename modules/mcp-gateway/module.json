@@ -1,0 +1,72 @@
+{
+  "id": "mcp-gateway",
+  "version": "0.3.0",
+  "memi": ">=0.5.0",
+  "name": {
+    "en": "MCP gateway",
+    "it": "Smistamento MCP",
+    "zh": "MCP 网关",
+    "ru": "Шлюз MCP"
+  },
+  "description": {
+    "en": "Memi's MCP server also offers the tools of the MCP servers you put behind it: one list for every AI, servers started only when needed, your access rules.",
+    "it": "Il server MCP di Memi offre anche gli strumenti dei server MCP che metti dietro di lui: un elenco per tutte le IA, server avviati solo quando servono, le tue regole di accesso.",
+    "zh": "Memi 的 MCP 服务器同时提供你放在其后的 MCP 服务器的工具：所有 AI 共用一份列表，服务器按需启动，遵循你的访问规则。",
+    "ru": "MCP-сервер Memi также предлагает инструменты MCP-серверов, которые вы поставили за ним: один список для всех ИИ, серверы запускаются только при необходимости, ваши правила доступа."
+  },
+  "enabledByDefault": true,
+  "settings": {
+    "idleMinutes": {
+      "type": "integer",
+      "default": 10,
+      "min": 1,
+      "max": 240,
+      "label": {
+        "en": "Stop a server after minutes without calls",
+        "it": "Ferma un server dopo minuti senza chiamate",
+        "zh": "无调用多少分钟后停止服务器",
+        "ru": "Остановить сервер после минут без вызовов"
+      }
+    },
+    "callTimeoutSeconds": {
+      "type": "integer",
+      "default": 60,
+      "min": 5,
+      "max": 600,
+      "label": {
+        "en": "Seconds to wait for a server",
+        "it": "Secondi di attesa per un server",
+        "zh": "等待服务器的秒数",
+        "ru": "Секунд ожидания сервера"
+      }
+    },
+    "realToolsFor": {
+      "type": "string",
+      "default": "claude",
+      "label": {
+        "en": "Agents that see the tools as they are (families or agent ids, comma-separated, * for all)",
+        "it": "Agenti che vedono gli strumenti così come sono (famiglie o id di agente, separati da virgole, * per tutti)",
+        "zh": "直接看到各工具的代理（模型家族或代理 id，逗号分隔，* 表示全部）",
+        "ru": "Агенты, которые видят инструменты как есть (семейства или id агентов через запятую, * для всех)"
+      },
+      "help": {
+        "en": "The others get two tools, tools_search and tools_call: less context for small models.",
+        "it": "Gli altri ricevono due strumenti, tools_search e tools_call: meno contesto per i modelli piccoli.",
+        "zh": "其他代理只得到 tools_search 和 tools_call 两个工具：为小模型节省上下文。",
+        "ru": "Остальные получают два инструмента, tools_search и tools_call: меньше контекста для небольших моделей."
+      }
+    },
+    "scriptTimeoutSeconds": {
+      "type": "integer",
+      "default": 60,
+      "min": 5,
+      "max": 600,
+      "label": {
+        "en": "Seconds a tools_run script may run",
+        "it": "Secondi che uno script di tools_run può durare",
+        "zh": "tools_run 脚本可运行的秒数",
+        "ru": "Секунд, сколько может работать скрипт tools_run"
+      }
+    }
+  }
+}

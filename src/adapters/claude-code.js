@@ -7,9 +7,20 @@ import path from 'node:path';
 
 const TOOL_PATHS = { Edit: 'file_path', Write: 'file_path', MultiEdit: 'file_path', NotebookEdit: 'notebook_path' };
 
-function out(event, text) {
-  if (!text) return;
-  process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: text.slice(0, 9500) } }));
+// permission: { decision: allow|ask|deny, reason } for PreToolUse, from a module (e.g. the MCP gateway's rules).
+function out(event, text, permission) {
+  if (!text && !permission) return;
+  const o = { hookEventName: event, ...(text && { additionalContext: text.slice(0, 9500) }) };
+  if (permission) Object.assign(o, { permissionDecision: permission.decision, permissionDecisionReason: permission.reason });
+  process.stdout.write(JSON.stringify({ hookSpecificOutput: o }));
+}
+
+// A tool of Memi's own MCP server ("memi", or a name with memi in it) → the module's access rule for it.
+async function permissionFor(toolName) {
+  const m = /^mcp__([^_]*memi[^_]*)__(.+)$/i.exec(toolName || '');
+  if (!m) return null;
+  const p = (await import('../modules.js')).moduleToolPermission(m[2]);
+  return p && { decision: p.decision, reason: `Memi rule for ${m[2]} (module ${p.module}): ${p.decision}` };
 }
 
 async function main() {
@@ -49,7 +60,7 @@ async function main() {
     }
     else if (TOOL_PATHS[h.tool_name]) input.paths.push(path.resolve(h.cwd || '.', String(ti[TOOL_PATHS[h.tool_name]] || '')));
     else if (h.tool_name === 'Agent') input.command = `${ti.subagent_type || ''} ${ti.description || ''} ${ti.model || ''}`;
-    out(ev, apiRecall(input, who).text);
+    out(ev, apiRecall(input, who).text, await permissionFor(h.tool_name));
   } else if (ev === 'Stop' || ev === 'SubagentStop') {
     if (session && h.last_assistant_message && ev === 'Stop') {
       db.prepare('INSERT INTO sessions(id, agent, started, last_assistant) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET last_assistant = excluded.last_assistant')

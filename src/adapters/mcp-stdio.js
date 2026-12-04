@@ -1,6 +1,9 @@
 // MCP over stdio (Claude Desktop, Codex CLI, Gemini CLI, LM Studio, Cherry Studio…).
 // Identity: AMEM_AGENT / AMEM_FAMILY env in the client's MCP config.
 process.removeAllListeners('warning');
+// This process belongs to one client and runs as its user: modules may start that user's own servers here
+// (the MCP gateway does), never in the shared service.
+process.env.MEMI_MCP_HOST = 'stdio';
 const { handleRpc, endSubscriptions } = await import('../mcp.js');
 const { localWho } = await import('../who.js');
 try { await (await import('../modules.js')).loadModules(); } catch { /* invalid settings: run without modules */ }

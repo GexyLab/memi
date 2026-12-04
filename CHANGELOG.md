@@ -9,6 +9,18 @@
 - **Tool list changes** reach the clients that listen: `subscriptions/listen` (a stream on HTTP), or an older client
   after `initialize` on stdio, gets `notifications/tools/list_changed` within a few seconds of a module being turned
   on or off. `tools/list` carries `ttlMs` and `cacheScope` (Claude Code refuses the list without them).
+- **MCP gateway** module `mcp-gateway` 0.3.0: other MCP servers behind Memi, offered to every AI as
+  `<server>__<tool>`, or through `tools_search` / `tools_call` for small models, plus `tools_run` scripts that call
+  several tools and return only the result (see modules/mcp-gateway). New `amem mcp` commands.
+- Modules: `mcpTools` may be a function of the module API (a list that changes); a module tool gets the call's
+  context (client, capabilities, protocol era, confirmation answers), can return an MCP result as is or ask the client
+  for a confirmation first (2026-07-28 `input_required`), and can answer Claude Code's permission prompt for its tools
+  (`toolPermission`; the hook's `PreToolUse` matcher needs `mcp__memi__.*`). Tool titles and annotations reach the
+  clients.
+- `amem`: everything after `--` is passed on untouched; `--env` and `--header` can be repeated.
+- A module's MCP tool list may depend on the caller (`mcpTools(api, who)`; the spec allows a list that varies by the
+  request's authorization, never by connection). Each listening client is told when the list *it* gets changes.
+  `mcp-gateway` 0.2.0 uses it: fixed tools for agents with a small context, HTTP servers in the service.
 
 ## 0.5.0 - 2026-11-30
 

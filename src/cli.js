@@ -10,11 +10,12 @@ import { config, configPath, changeConfig, DEFAULTS } from './config.js';
 import { VERSION } from './version.js';
 import { loadModules, listModules, moduleCommand, moduleHelp } from './modules.js';
 
-const MULTI = new Set(['kw', 'cmd', 'path', 'tool', 'supersedes', 'see']);
+const MULTI = new Set(['kw', 'cmd', 'path', 'tool', 'supersedes', 'see', 'env', 'header']);
 function parse(argv) {
   const pos = [], f = {};
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
+    if (a === '--') { f['--'] = argv.slice(i + 1); break; } // the rest, untouched (e.g. a command and its own flags)
     if (a.startsWith('--')) {
       const [k, inline] = a.slice(2).split(/=(.*)/s);
       const v = inline !== undefined ? inline : (argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[++i] : true);
